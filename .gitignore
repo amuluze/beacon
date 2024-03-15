@@ -17,7 +17,6 @@
 .DS_Store
 .vscode
 probe.db
-*beacon
 *__pycache__
 *.py[cod]
 
