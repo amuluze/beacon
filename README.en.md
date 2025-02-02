@@ -1,0 +1,45 @@
+# Beacon
+
+![MIT License](https://img.shields.io/badge/License-MIT-green.svg)
+![Go Reference](https://pkg.go.dev/badge/github.com/shirou/gopsutil/v3.svg)
+[![GitHub stars](https://img.shields.io/github/stars/amuluze/beacon)](https://github.com/amuluze/beacon/stargazers)
+
+English | [中文](./README.md)
+
+## Introduction
+
+Beacon is a lightweight host and Docker container monitoring tool, it can easily help us to complete the following aspects of work:
+
+### Container Manager
+
+- View Docker version information
+- Create, start, stop, restart, delete, and view container logs
+- Import, export, and delete images, and clean up suspended images
+- Create, delete, and view network status
+
+### Host Monitor
+
+- View the host name, startup time, release version, kernel version, and system type
+- View host CPU, memory, disk IO, network IO monitoring
+
+### Audit
+
+- View user login, logout, and operation records
+
+Official website Address:[Website | Beacon (beacon.amuluze.com)](https://beacon.amuluze.com/)
+
+> **docker version required：>= 20.10.9**
+
+## Technology Stack
+
+Golang + Vue3
+
+## License
+
+Beacon is available under the MIT license
+
+## Thanks
+
+> [GoLand](https://www.jetbrains.com/go/?from=gopay) A Go IDE with extended support for JavaScript, TypeScript, and Databases。
+
+Special thanks to [JetBrains](https://www.jetbrains.com/?from=gopay) for the Goland license for the open source project
