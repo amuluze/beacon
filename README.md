@@ -26,7 +26,7 @@
 
 - 查看用户登录、登出、操作记录
 
-官网地址：[官网 | Beacon (beacon.amuluze.com)](https://beacon.amuluze.com/)
+官网地址：[官网 | Beacon (beacon.amuluze.com)](https://beacon.amuluze.com/official/)
 
 > **docker 版本要求：>= 20.10.9**
 
