@@ -3,3 +3,4 @@
 .DS_Store
 
 beacon
+docker-compose.yml
