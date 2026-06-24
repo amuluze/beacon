@@ -17,8 +17,4 @@ var (
 	ColliaStorageConfigDBPath = filepath.Join(ColliaStorageFolder, "collia")
 	ColliaSockFolder          = filepath.Join(ColliaFolder, "socks")
 	ColliaSockFile            = filepath.Join(ColliaSockFolder, "collia.sock")
-
-	BeaconFolder       = "beacon"
-	BeaconConfigFolder = filepath.Join(BeaconFolder, "configs")
-	BeaconNginxFolder  = filepath.Join(BeaconFolder, "nginx")
 )
