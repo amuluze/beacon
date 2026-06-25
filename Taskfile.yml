@@ -1,0 +1,19 @@
+version: '3'
+
+includes:
+  beacon:
+    taskfile: ./beacon/Taskfile.yml
+    dir: ./beacon
+  collia:
+    taskfile: ./collia/Taskfile.yml
+    dir: ./collia
+  web:
+    taskfile: ./beacon/web/Taskfile.yml
+    dir: ./beacon/web
+
+tasks:
+  default:
+    desc: List available tasks
+    silent: true
+    cmds:
+      - task --list
