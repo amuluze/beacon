@@ -1,14 +1,10 @@
 # collia Agent 配置文件示例
 # 文件路径: /etc/collia/config.yml
 
-rpc:
-  network: unix
-  address: /data/beacon/collia/socks/collia.sock
-  tls:
-    enable: false
-    cert_dir: /data/beacon/certs
-    client_names:
-      - beacon
+control:
+  server: 127.0.0.1:17000
+  agent_id: default
+  join_token: ""
 
 log:
   output: /data/beacon/logs/collia/collia.log
