@@ -14,7 +14,7 @@
 
 ```bash
 task beacon:dev
-task web:dev
+task beacon-web:dev
 cd beacon/web && npm install && npm run dev
 docker compose -f compose.yaml up
 ```
@@ -64,28 +64,29 @@ docker compose -f compose.yaml up
 
 ## Taskfile Tasks
 
-### `beacon/Taskfile.yml`
+### `Taskfile.yml`
 
-- `task amd64`: build linux/amd64 Docker image
-- `task arm64`: build linux/arm64 Docker image
-- `task bin`: build beacon binary
-- `task build`: build and push multi-arch Docker image
-- `task dev`: run beacon in development mode
-- `task wire`: generate Wire dependency injection code
-### `beacon/web/Taskfile.yml`
-
-- `task build`: build frontend assets
-- `task dev`: run frontend development server
-- `task install`: install frontend dependencies
-- `task lint`: run frontend lint
-- `task lint:fix`: fix frontend lint issues
-- `task preview`: preview frontend production build
-- `task ts`: run frontend type check
-### `collia/Taskfile.yml`
-
-- `task amd64`: build linux/amd64 collia binary
-- `task arm64`: build linux/arm64 collia binary
-- `task wire`: generate Wire dependency injection code
+- `task beacon:amd64`: build linux/amd64 Beacon Docker image
+- `task beacon:arm64`: build linux/arm64 Beacon Docker image
+- `task beacon:bin`: build local Beacon binary
+- `task beacon:build`: build and push multi-platform Beacon Docker image
+- `task beacon:dev`: run Beacon with development config
+- `task beacon:wire`: generate Beacon Wire injector code
+- `task beacon-web:build`: build Beacon web assets
+- `task beacon-web:dev`: run Beacon web dev server
+- `task beacon-web:install`: install Beacon web dependencies
+- `task collia:amd64`: build linux/amd64 Collia binary
+- `task collia:arm64`: build linux/arm64 Collia binary
+- `task collia:wire`: generate Collia Wire injector code
+- `task website:amd64`: build linux/amd64 website Docker image
+- `task website:arm64`: build linux/arm64 website Docker image
+- `task website:push`: build and push website Docker image
+- `task website-server:amd64`: build linux/amd64 website server binary
+- `task website-server:arm64`: build linux/arm64 website server binary
+- `task website-server:dev`: run website server with development config
+- `task website-web:build`: build website web assets
+- `task website-web:dev`: run website web dev server
+- `task website-web:install`: install website web dependencies
 
 ## Package Scripts
 

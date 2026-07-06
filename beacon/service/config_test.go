@@ -1,0 +1,208 @@
+package service
+
+import (
+	"os"
+	"path/filepath"
+	"testing"
+)
+
+// writeConfig 写入一个最小可用的临时 toml 配置，供 NewConfig 加载。
+func writeConfig(t *testing.T, content string) string {
+	t.Helper()
+	dir := t.TempDir()
+	path := filepath.Join(dir, "config.toml")
+	if err := os.WriteFile(path, []byte(content), 0o600); err != nil {
+		t.Fatalf("write temp config: %v", err)
+	}
+	return path
+}
+
+// TestNewConfig_EnvOverridesSigningKey 验证 BEACON_AUTH_SIGNINGKEY 能覆盖 toml 中的弱默认值。
+// viper 对 AutomaticEnv + Unmarshal 有已知坑，必须靠显式 BindEnv 才能让 Unmarshal 拾取。
+func TestNewConfig_EnvOverrideSigningKey(t *testing.T) {
+	const toml = `
+[Auth]
+Enable = true
+SigningMethod = "HS512"
+SigningKey = ""
+Expired = 7200
+RefreshExpired = 86400
+Prefix = "auth_"
+`
+	t.Setenv("BEACON_AUTH_SIGNINGKEY", "overridden-strong-secret-from-env")
+
+	cfg, err := NewConfig(writeConfig(t, toml))
+	if err != nil {
+		t.Fatalf("NewConfig: %v", err)
+	}
+	if cfg.Auth.SigningKey != "overridden-strong-secret-from-env" {
+		t.Fatalf("expected SigningKey overridden by env, got %q", cfg.Auth.SigningKey)
+	}
+}
+
+// TestNewConfig_EnvOverridesJoinToken 验证控制通道 JoinToken 同样可被环境变量覆盖。
+func TestNewConfig_EnvOverridesJoinToken(t *testing.T) {
+	const toml = `
+[Control]
+Enable = true
+Address = "0.0.0.0:8081"
+JoinToken = "from-file"
+`
+	t.Setenv("BEACON_CONTROL_JOINTOKEN", "from-env")
+
+	cfg, err := NewConfig(writeConfig(t, toml))
+	if err != nil {
+		t.Fatalf("NewConfig: %v", err)
+	}
+	if cfg.Control.JoinToken != "from-env" {
+		t.Fatalf("expected JoinToken overridden by env, got %q", cfg.Control.JoinToken)
+	}
+}
+
+// TestResolveSigningKey_EmptyGenerates 验证非生产模式下空密钥生成非空临时密钥。
+func TestResolveSigningKey_EmptyGenerates(t *testing.T) {
+	k, err := resolveSigningKey("", "development")
+	if err != nil {
+		t.Fatalf("unexpected error: %v", err)
+	}
+	if k == "" || k == "beacon" {
+		t.Fatalf("expected generated non-weak key, got %q", k)
+	}
+}
+
+// TestResolveSigningKey_WeakDefaultPreserved 验证非生产模式下弱默认值保留（仅告警，不破坏现有部署）。
+func TestResolveSigningKey_WeakDefaultPreserved(t *testing.T) {
+	got, err := resolveSigningKey("beacon", "development")
+	if err != nil {
+		t.Fatalf("unexpected error: %v", err)
+	}
+	if got != "beacon" {
+		t.Fatalf("expected weak default preserved, got %q", got)
+	}
+}
+
+// TestResolveSigningKey_CustomPreserved 验证用户自定义强密钥原样保留。
+func TestResolveSigningKey_CustomPreserved(t *testing.T) {
+	const custom = "a-very-long-random-production-secret-12345"
+	got, err := resolveSigningKey(custom, "development")
+	if err != nil {
+		t.Fatalf("unexpected error: %v", err)
+	}
+	if got != custom {
+		t.Fatalf("expected custom key preserved, got %q", got)
+	}
+}
+
+// TestResolveSigningKey_ProductionRejectsInsecure 验证生产模式下空/弱/短密钥一律拒绝。
+func TestResolveSigningKey_ProductionRejectsInsecure(t *testing.T) {
+	cases := []struct {
+		name    string
+		key     string
+		wantErr bool
+	}{
+		{"empty", "", true},
+		{"weak default", "beacon", true},
+		{"too short", "short", true},
+		{"strong", "a-very-long-random-production-secret-12345", false},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			_, err := resolveSigningKey(tc.key, "production")
+			if tc.wantErr && err == nil {
+				t.Fatalf("expected error for %q in production, got nil", tc.key)
+			}
+			if !tc.wantErr && err != nil {
+				t.Fatalf("unexpected error for strong key in production: %v", err)
+			}
+		})
+	}
+}
+
+// TestResolveControlToken_ProductionRejectsInsecure 验证控制通道 JoinToken 在生产模式下
+// 空/弱默认/过短一律拒绝，强 token 通过。
+func TestResolveControlToken_ProductionRejectsInsecure(t *testing.T) {
+	cases := []struct {
+		name    string
+		token   string
+		wantErr bool
+	}{
+		{"empty", "", true},
+		{"weak change-me", "change-me", true},
+		{"weak change-me-please", "change-me-please", true},
+		{"weak token", "token", true},
+		{"too short", "short-token", true},
+		{"strong", "a-strong-random-join-token-12345", false},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			_, err := resolveControlToken(tc.token, "production")
+			if tc.wantErr && err == nil {
+				t.Fatalf("expected error for %q in production, got nil", tc.token)
+			}
+			if !tc.wantErr && err != nil {
+				t.Fatalf("unexpected error for strong token in production: %v", err)
+			}
+		})
+	}
+}
+
+// TestResolveControlToken_NonProductionPreserves 验证非生产模式下空/弱默认保留（仅告警）。
+func TestResolveControlToken_NonProductionPreserves(t *testing.T) {
+	cases := []struct {
+		name  string
+		token string
+	}{
+		{"empty", ""},
+		{"weak default", "change-me"},
+		{"custom", "my-dev-token"},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			got, err := resolveControlToken(tc.token, "development")
+			if err != nil {
+				t.Fatalf("unexpected error in development: %v", err)
+			}
+			if got != tc.token {
+				t.Fatalf("expected %q preserved, got %q", tc.token, got)
+			}
+		})
+	}
+}
+
+// TestResolveInstallToken_ProductionRejectsInsecure 验证 installToken 在生产模式下
+// 空/弱默认/过短一律拒绝，强 token 通过。
+func TestResolveInstallToken_ProductionRejectsInsecure(t *testing.T) {
+	cases := []struct {
+		name    string
+		token   string
+		wantErr bool
+	}{
+		{"empty", "", true},
+		{"weak change-me", "change-me", true},
+		{"weak beacon", "beacon", true},
+		{"too short", "short-token", true},
+		{"strong", "a-strong-random-install-token-12345", false},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			_, err := resolveInstallToken(tc.token, "production")
+			if tc.wantErr && err == nil {
+				t.Fatalf("expected error for %q in production, got nil", tc.token)
+			}
+			if !tc.wantErr && err != nil {
+				t.Fatalf("unexpected error for strong token in production: %v", err)
+			}
+		})
+	}
+}
+
+// TestResolveInstallToken_NonProductionPreserves 验证非生产模式下空/弱默认保留（仅告警）。
+func TestResolveInstallToken_NonProductionPreserves(t *testing.T) {
+	got, err := resolveInstallToken("change-me", "development")
+	if err != nil {
+		t.Fatalf("unexpected error in development: %v", err)
+	}
+	if got != "change-me" {
+		t.Fatalf("expected weak default preserved, got %q", got)
+	}
+}

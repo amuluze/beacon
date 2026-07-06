@@ -4,16 +4,24 @@ includes:
   beacon:
     taskfile: ./beacon/Taskfile.yml
     dir: ./beacon
+  beacon-web:
+    taskfile: ./beacon/web/Taskfile.yml
+    dir: ./beacon/web
   collia:
     taskfile: ./collia/Taskfile.yml
     dir: ./collia
-  web:
-    taskfile: ./beacon/web/Taskfile.yml
-    dir: ./beacon/web
+  website:
+    taskfile: ./website/Taskfile.yml
+    dir: ./website
+  website-server:
+    taskfile: ./version-service/Taskfile.yml
+    dir: ./version-service
+  website-web:
+    taskfile: ./website/web/Taskfile.yml
+    dir: ./website/web
 
 tasks:
   default:
     desc: List available tasks
-    silent: true
     cmds:
       - task --list

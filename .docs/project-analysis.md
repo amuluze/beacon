@@ -23,26 +23,31 @@
 | `common/` | shared contract library: 复用 schema、数据库封装、反向 tunnel transport、RPC 参数/返回值和跨模块类型 |
 | `deploy/` | supporting project directory |
 
-## Makefile Targets
+## Taskfile Tasks
 
-### `beacon/Makefile`
+### `Taskfile.yml`
 
-- `make amd64`: docker amd64 image
-- `make arm64`: docker arm64 image
-- `make bin`: build bin
-- `make build`
-- `make dev`: run dev
-- `make wire`: generate wire
-### `beacon/web/Makefile`
-
-- `make build`
-- `make dev`
-- `make install`
-### `collia/Makefile`
-
-- `make amd64`: build amd64
-- `make arm64`: build arm64
-- `make wire`: generate wire
+- `task beacon:amd64`: build linux/amd64 Beacon Docker image
+- `task beacon:arm64`: build linux/arm64 Beacon Docker image
+- `task beacon:bin`: build local Beacon binary
+- `task beacon:build`: build and push multi-platform Beacon Docker image
+- `task beacon:dev`: run Beacon with development config
+- `task beacon:wire`: generate Beacon Wire injector code
+- `task beacon-web:build`: build Beacon web assets
+- `task beacon-web:dev`: run Beacon web dev server
+- `task beacon-web:install`: install Beacon web dependencies
+- `task collia:amd64`: build linux/amd64 Collia binary
+- `task collia:arm64`: build linux/arm64 Collia binary
+- `task collia:wire`: generate Collia Wire injector code
+- `task website:amd64`: build linux/amd64 website Docker image
+- `task website:arm64`: build linux/arm64 website Docker image
+- `task website:push`: build and push website Docker image
+- `task website-server:amd64`: build linux/amd64 website server binary
+- `task website-server:arm64`: build linux/arm64 website server binary
+- `task website-server:dev`: run website server with development config
+- `task website-web:build`: build website web assets
+- `task website-web:dev`: run website web dev server
+- `task website-web:install`: install website web dependencies
 
 ## Package Scripts
 
