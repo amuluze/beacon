@@ -79,8 +79,8 @@
 ## 开发命令
 
 ```bash
-cd beacon/web && npm run lint
-cd beacon/web && npm run ts
-cd beacon/web && npm run build
-cd beacon/web && npm run dev
+cd beacon/web && pnpm run lint
+cd beacon/web && pnpm run ts
+cd beacon/web && pnpm run build
+cd beacon/web && pnpm run dev
 ```

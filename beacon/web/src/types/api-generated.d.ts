@@ -761,6 +761,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/host/get_install_token": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * 获取 Collia 安装令牌
+         * @description Returns the agent install token (admin only, auto-audited, no-store).
+         */
+        post: operations["agentInstallToken"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/host/report": {
         parameters: {
             query?: never;
@@ -2637,6 +2657,24 @@ export interface operations {
         requestBody?: never;
         responses: {
             /** @description TLS material */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    agentInstallToken: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description JSON { token } */
             200: {
                 headers: {
                     [name: string]: unknown;
