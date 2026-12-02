@@ -137,7 +137,7 @@ func TestUsageQueriesRespectClosedTimeWindow(t *testing.T) {
 		if err := db.Create(&model.MonitorMemory{AgentID: "agent-a", Timestamp: timestamp, MemPercent: float64(index)}).Error; err != nil {
 			t.Fatalf("create memory sample: %v", err)
 		}
-		if err := db.Create(&model.MonitorDisk{AgentID: "agent-a", Timestamp: timestamp, Device: "disk0", DiskRead: float64(index)}).Error; err != nil {
+		if err := db.Create(&model.MonitorDisk{AgentID: "agent-a", Timestamp: timestamp, Device: "disk0", DiskRead: float64(index), DiskPercent: float64(index) * 10}).Error; err != nil {
 			t.Fatalf("create disk sample: %v", err)
 		}
 		if err := db.Create(&model.MonitorNet{AgentID: "agent-a", Timestamp: timestamp, Ethernet: "eth0", NetRecv: float64(index)}).Error; err != nil {
@@ -173,6 +173,18 @@ func TestUsageQueriesRespectClosedTimeWindow(t *testing.T) {
 		diskTimestamps = append(diskTimestamps, item.Timestamp)
 	}
 	assertUsageTimestamps(t, "disk", want, diskTimestamps)
+	// 同一批样本必须同时产出容量序列，且百分比原样透传不做换算。
+	if got := len(diskReply.Usage[0].Space); got != len(want) {
+		t.Fatalf("len(disk space) = %d, want %d", got, len(want))
+	}
+	for index, item := range diskReply.Usage[0].Space {
+		if item.Timestamp != want[index] {
+			t.Fatalf("disk space timestamp[%d] = %d, want %d", index, item.Timestamp, want[index])
+		}
+		if item.Value != float64(index)*10 {
+			t.Fatalf("disk space value[%d] = %v, want %v", index, item.Value, float64(index)*10)
+		}
+	}
 
 	netReply, err := repo.NetUsage(ctx, rpcSchema.NetUsageArgs{StartTime: start.Unix(), EndTime: end.Unix()})
 	if err != nil {
@@ -237,5 +249,141 @@ func TestDiskInfoReturnsLatestPerDeviceForSelectedAgent(t *testing.T) {
 	}
 	if got := reply.Info[0].DiskPercent; got != 20 {
 		t.Fatalf("disk percent = %v, want latest selected agent value 20", got)
+	}
+}
+
+// DiskUsage 的设备顺序必须稳定：旧实现按 map 遍历输出，同一批数据每次
+// 返回的次序都可能不同，前端图例与序列色会跟着跳动。
+func TestDiskUsageOrdersDevicesDeterministically(t *testing.T) {
+	db, err := database.NewDB(database.WithDBName(filepath.Join(t.TempDir(), "probe")))
+	if err != nil {
+		t.Fatalf("new db: %v", err)
+	}
+	t.Cleanup(db.Close)
+	if err := db.AutoMigrate(new(model.MonitorDisk)); err != nil {
+		t.Fatalf("auto migrate: %v", err)
+	}
+
+	now := time.Unix(2_000, 0)
+	rows := []model.MonitorDisk{
+		{AgentID: "agent-a", Device: "sda2", Timestamp: now, DiskPercent: 72.5},
+		{AgentID: "agent-a", Device: "sda1", Timestamp: now, DiskPercent: 30},
+		{AgentID: "agent-b", Device: "sda3", Timestamp: now, DiskPercent: 95},
+	}
+	if err := db.Create(&rows).Error; err != nil {
+		t.Fatalf("create disks: %v", err)
+	}
+
+	repo := &HostRepo{DB: db}
+	ctx := contextx.NewAgentID(context.Background(), "agent-a")
+	reply, err := repo.DiskUsage(ctx, rpcSchema.DiskUsageArgs{StartTime: now.Add(-time.Minute).Unix(), EndTime: now.Unix()})
+	if err != nil {
+		t.Fatalf("DiskUsage returned error: %v", err)
+	}
+	// 只保留当前 Agent 的设备，并按名称升序。
+	if len(reply.Usage) != 2 {
+		t.Fatalf("len(reply.Usage) = %d, want 2", len(reply.Usage))
+	}
+	if reply.Usage[0].Device != "sda1" || reply.Usage[1].Device != "sda2" {
+		t.Fatalf("device order = [%s %s], want [sda1 sda2]", reply.Usage[0].Device, reply.Usage[1].Device)
+	}
+	if got := reply.Usage[1].Space[0].Value; got != 72.5 {
+		t.Fatalf("sda2 space percent = %v, want 72.5", got)
+	}
+}
+
+// NetUsage 的设备顺序必须稳定：旧实现按 map 遍历输出，多网卡时图例与序列色会跳动。
+func TestNetUsageOrdersEthernetsDeterministically(t *testing.T) {
+	db, err := database.NewDB(database.WithDBName(filepath.Join(t.TempDir(), "probe")))
+	if err != nil {
+		t.Fatalf("new db: %v", err)
+	}
+	t.Cleanup(db.Close)
+	if err := db.AutoMigrate(new(model.MonitorNet)); err != nil {
+		t.Fatalf("auto migrate: %v", err)
+	}
+
+	now := time.Unix(2_000, 0)
+	rows := []model.MonitorNet{
+		{AgentID: "agent-a", Ethernet: "eth1", Timestamp: now, NetRecv: 1},
+		{AgentID: "agent-a", Ethernet: "eth0", Timestamp: now, NetRecv: 2},
+		{AgentID: "agent-b", Ethernet: "eth2", Timestamp: now, NetRecv: 3},
+	}
+	if err := db.Create(&rows).Error; err != nil {
+		t.Fatalf("create nets: %v", err)
+	}
+
+	repo := &HostRepo{DB: db}
+	ctx := contextx.NewAgentID(context.Background(), "agent-a")
+	reply, err := repo.NetUsage(ctx, rpcSchema.NetUsageArgs{
+		StartTime: now.Add(-time.Minute).Unix(),
+		EndTime:   now.Unix(),
+	})
+	if err != nil {
+		t.Fatalf("NetUsage returned error: %v", err)
+	}
+	if len(reply.Usage) != 2 {
+		t.Fatalf("len(reply.Usage) = %d, want 2", len(reply.Usage))
+	}
+	if reply.Usage[0].Ethernet != "eth0" || reply.Usage[1].Ethernet != "eth1" {
+		t.Fatalf("ethernet order = [%s %s], want [eth0 eth1]", reply.Usage[0].Ethernet, reply.Usage[1].Ethernet)
+	}
+}
+
+// NetConnUsage 只返回当前 Agent 的连接数快照，并按时间升序排列；
+// 连接数没有网卡维度，因此不做 Ethernet 分组。
+func TestNetConnUsageFiltersAgentAndOrdersByTime(t *testing.T) {
+	db, err := database.NewDB(database.WithDBName(filepath.Join(t.TempDir(), "probe")))
+	if err != nil {
+		t.Fatalf("new db: %v", err)
+	}
+	t.Cleanup(db.Close)
+	if err := db.AutoMigrate(new(model.MonitorNetConn)); err != nil {
+		t.Fatalf("auto migrate: %v", err)
+	}
+
+	now := time.Unix(3_000, 0)
+	rows := []model.MonitorNetConn{
+		{AgentID: "agent-a", Timestamp: now, Total: 90, Established: 50, TimeWait: 20, Listen: 10, CloseWait: 5},
+		{AgentID: "agent-a", Timestamp: now.Add(-time.Minute), Total: 80, Established: 40, TimeWait: 15, Listen: 8, CloseWait: 4},
+		{AgentID: "agent-a", Timestamp: now.Add(-10 * time.Minute), Total: 70, Established: 30, TimeWait: 9, Listen: 4, CloseWait: 1},
+		{AgentID: "agent-b", Timestamp: now, Total: 999, Established: 999},
+	}
+	if err := db.Create(&rows).Error; err != nil {
+		t.Fatalf("create net conns: %v", err)
+	}
+
+	repo := &HostRepo{DB: db}
+	ctx := contextx.NewAgentID(context.Background(), "agent-a")
+	reply, err := repo.NetConnUsage(ctx, rpcSchema.NetConnUsageArgs{
+		StartTime: now.Add(-5 * time.Minute).Unix(),
+		EndTime:   now.Unix(),
+	})
+	if err != nil {
+		t.Fatalf("NetConnUsage returned error: %v", err)
+	}
+	if len(reply.Points) != 2 {
+		t.Fatalf("len(reply.Points) = %d, want 2", len(reply.Points))
+	}
+	// 时间升序：先早后晚。
+	if reply.Points[0].Total != 80 || reply.Points[1].Total != 90 {
+		t.Fatalf("points = [%d %d], want [80 90]", reply.Points[0].Total, reply.Points[1].Total)
+	}
+	last := reply.Points[1]
+	if last.Established != 50 || last.TimeWait != 20 || last.Listen != 10 || last.CloseWait != 5 {
+		t.Fatalf("status breakdown = %+v, want established 50 / time_wait 20 / listen 10 / close_wait 5", last)
+	}
+	// 另一个 Agent 的数据必须被隔离掉。
+	for _, p := range reply.Points {
+		if p.Total == 999 {
+			t.Fatal("agent-b data leaked into agent-a scope")
+		}
+	}
+	// 窗口外的最新样本仍随响应返回，供过期态保留最后值。
+	if reply.Latest == nil || reply.Latest.Total != 90 {
+		t.Fatalf("latest = %+v, want total 90", reply.Latest)
+	}
+	if reply.Freshness.CollectedAt != now.Unix() {
+		t.Fatalf("freshness collected_at = %d, want %d", reply.Freshness.CollectedAt, now.Unix())
 	}
 }

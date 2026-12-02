@@ -172,6 +172,31 @@ func TestBuildReportArgsNilReport(t *testing.T) {
 	_ = td.buildReportArgs(ts, r)
 }
 
+// 连接数采集失败时 Report 里的 NetConn 为 nil，组装出的批次必须保持零值时间戳：
+// 服务端按 Timestamp.IsZero() 跳过写入，否则会在趋势里插入一条从 0 开始的假点。
+func TestBuildReportArgsSkipsNetConnWhenMissing(t *testing.T) {
+	td := &TimedTask{agentID: "agent-netconn-nil"}
+	ts := time.Date(2026, 3, 1, 10, 0, 0, 0, time.UTC)
+
+	// 其余指标正常运行，只有 NetConn 缺失——模拟连接数采集失败但上报不中断。
+	r := &task.MonitorReport{
+		Host: &task.HostReport{Hostname: "prod-01"},
+		CPU:  &task.CPUReport{CPUPercent: 20.0},
+	}
+	args := td.buildReportArgs(ts, r)
+
+	if !args.NetConn.Timestamp.IsZero() {
+		t.Fatalf("NetConn.Timestamp = %v, want zero so server skips the point", args.NetConn.Timestamp)
+	}
+	if args.NetConn.Total != 0 {
+		t.Fatalf("NetConn.Total = %d, want 0", args.NetConn.Total)
+	}
+	// 其他指标仍须带真实时间戳，缺连接数不能影响整批上报。
+	if !args.Host.Timestamp.Equal(ts) {
+		t.Fatalf("Host.Timestamp = %v, want %v", args.Host.Timestamp, ts)
+	}
+}
+
 // TestTryExecuteSkipsWhenCollectionInFlight 验证在途单槽被占用时新 tick
 // 非阻塞跳过，不再叠加采集 goroutine。
 func TestTryExecuteSkipsWhenCollectionInFlight(t *testing.T) {

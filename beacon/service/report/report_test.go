@@ -27,6 +27,7 @@ func newTestDB(t *testing.T) *database.DB {
 		new(model.MonitorMemory),
 		new(model.MonitorDisk),
 		new(model.MonitorNet),
+		new(model.MonitorNetConn),
 		new(model.MonitorDocker),
 		new(model.MonitorContainer),
 		new(model.MonitorImage),
@@ -162,5 +163,51 @@ func TestStorePersistsReportBatch(t *testing.T) {
 	}
 	if storedImage.Number != 1 {
 		t.Fatalf("stored image number = %d, want 1", storedImage.Number)
+	}
+}
+
+// 连接数快照必须按 Agent 落库，且时间戳为零的批次（旧版 Agent 未上报该字段）
+// 不得写入空点，否则趋势图会出现从 0 开始的假跌。
+func TestStorePersistsNetConnAndSkipsZeroTimestamp(t *testing.T) {
+	db := newTestDB(t)
+	svc := NewService(db, "")
+	now := time.Now()
+
+	if err := svc.Store(rpcSchema.MonitorReportArgs{
+		AgentID: "agent-a",
+		NetConn: rpcSchema.NetConnReport{
+			Timestamp:   now,
+			Total:       52,
+			Established: 31,
+			TimeWait:    12,
+			Listen:      6,
+			CloseWait:   3,
+		},
+	}); err != nil {
+		t.Fatalf("Store returned error: %v", err)
+	}
+
+	var rows []model.MonitorNetConn
+	if err := db.Where("agent_id = ?", "agent-a").Find(&rows).Error; err != nil {
+		t.Fatalf("find net conns: %v", err)
+	}
+	if len(rows) != 1 {
+		t.Fatalf("len(rows) = %d, want 1", len(rows))
+	}
+	if rows[0].Total != 52 || rows[0].Established != 31 || rows[0].TimeWait != 12 ||
+		rows[0].Listen != 6 || rows[0].CloseWait != 3 {
+		t.Fatalf("stored net conn = %+v, want total 52 / established 31 / time_wait 12 / listen 6 / close_wait 3", rows[0])
+	}
+
+	// 零值时间戳的批次不应写入新行。
+	if err := svc.Store(rpcSchema.MonitorReportArgs{AgentID: "agent-a"}); err != nil {
+		t.Fatalf("Store zero timestamp returned error: %v", err)
+	}
+	var after int64
+	if err := db.Model(&model.MonitorNetConn{}).Where("agent_id = ?", "agent-a").Count(&after).Error; err != nil {
+		t.Fatalf("count net conns: %v", err)
+	}
+	if after != 1 {
+		t.Fatalf("net conn rows = %d after zero-timestamp batch, want 1", after)
 	}
 }
