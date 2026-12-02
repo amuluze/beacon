@@ -2568,6 +2568,7 @@ paths:
       - in: query
         name: type
         required: false
+        description: 审计来源过滤：system 仅返回系统（Agent）记录，operator 仅返回操作员记录，留空返回两者合并的时间线。
         schema:
           maxLength: 64
           type: string

@@ -292,6 +292,44 @@ func TestDiskUsageOrdersDevicesDeterministically(t *testing.T) {
 	}
 }
 
+// NetUsage 的设备顺序必须稳定：旧实现按 map 遍历输出，多网卡时图例与序列色会跳动。
+func TestNetUsageOrdersEthernetsDeterministically(t *testing.T) {
+	db, err := database.NewDB(database.WithDBName(filepath.Join(t.TempDir(), "probe")))
+	if err != nil {
+		t.Fatalf("new db: %v", err)
+	}
+	t.Cleanup(db.Close)
+	if err := db.AutoMigrate(new(model.MonitorNet)); err != nil {
+		t.Fatalf("auto migrate: %v", err)
+	}
+
+	now := time.Unix(2_000, 0)
+	rows := []model.MonitorNet{
+		{AgentID: "agent-a", Ethernet: "eth1", Timestamp: now, NetRecv: 1},
+		{AgentID: "agent-a", Ethernet: "eth0", Timestamp: now, NetRecv: 2},
+		{AgentID: "agent-b", Ethernet: "eth2", Timestamp: now, NetRecv: 3},
+	}
+	if err := db.Create(&rows).Error; err != nil {
+		t.Fatalf("create nets: %v", err)
+	}
+
+	repo := &HostRepo{DB: db}
+	ctx := contextx.NewAgentID(context.Background(), "agent-a")
+	reply, err := repo.NetUsage(ctx, rpcSchema.NetUsageArgs{
+		StartTime: now.Add(-time.Minute).Unix(),
+		EndTime:   now.Unix(),
+	})
+	if err != nil {
+		t.Fatalf("NetUsage returned error: %v", err)
+	}
+	if len(reply.Usage) != 2 {
+		t.Fatalf("len(reply.Usage) = %d, want 2", len(reply.Usage))
+	}
+	if reply.Usage[0].Ethernet != "eth0" || reply.Usage[1].Ethernet != "eth1" {
+		t.Fatalf("ethernet order = [%s %s], want [eth0 eth1]", reply.Usage[0].Ethernet, reply.Usage[1].Ethernet)
+	}
+}
+
 // NetConnUsage 只返回当前 Agent 的连接数快照，并按时间升序排列；
 // 连接数没有网卡维度，因此不做 Ethernet 分组。
 func TestNetConnUsageFiltersAgentAndOrdersByTime(t *testing.T) {

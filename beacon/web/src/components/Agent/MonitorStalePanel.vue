@@ -130,9 +130,9 @@ function rowAge(lastSampleAt: number): string {
 .am-stale__kpis {
   display: grid;
   // KPI 数量随采集面增长（当前 5 张：CPU / 内存 / 磁盘 / 网络 / TCP 连接数）。
-  // 用 auto-fit 而不是固定 4 列：固定列数会让最后一张单独换行并在右侧留白，
-  // auto-fit 在宽屏排成一行、窄屏按 180px 下限折行，不会留下空位。
-  grid-template-columns: repeat(auto-fit, minmax(180px, 1fr));
+  // auto-fit 按可用宽度决定列数；宽度不足 5 列时最后一张会换行并可能留白，
+  // 但比固定 4 列更适合 KPI 数量变化。min() 避免容器窄于 180px 时横向溢出。
+  grid-template-columns: repeat(auto-fit, minmax(min(180px, 100%), 1fr));
   gap: var(--am-spacing-md);
 }
 

@@ -244,9 +244,15 @@ func (h *HostRepo) NetUsage(ctx context.Context, args rpcSchema.NetUsageArgs) (r
 			Timestamp: item.Timestamp.Unix(), BytesSent: item.NetSend, BytesRecv: item.NetRecv,
 		})
 	}
+	// 设备顺序固定按名称升序，避免 map 遍历随机导致网络卡图例与序列色跳动。
+	ethernets := make([]string, 0, len(list))
+	for eth := range list {
+		ethernets = append(ethernets, eth)
+	}
+	sort.Strings(ethernets)
 	var data []rpcSchema.NetUsage
-	for eth, l := range list {
-		data = append(data, rpcSchema.NetUsage{Ethernet: eth, Data: l})
+	for _, eth := range ethernets {
+		data = append(data, rpcSchema.NetUsage{Ethernet: eth, Data: list[eth]})
 	}
 	return rpcSchema.NetUsageReply{Usage: data}, nil
 }

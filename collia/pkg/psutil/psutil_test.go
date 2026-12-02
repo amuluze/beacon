@@ -4,7 +4,11 @@
 // Description:
 package psutil
 
-import "testing"
+import (
+	"testing"
+
+	gnet "github.com/shirou/gopsutil/v3/net"
+)
 
 func TestGetCPUPercent(t *testing.T) {
 	cpuPercent, err := GetCPUPercent()
@@ -69,4 +73,22 @@ func TestGetTCPConnectionsInvariants(t *testing.T) {
 		}
 	}
 	t.Logf("tcp connections: %+v", stat)
+}
+
+func TestAggregateTCPConnections(t *testing.T) {
+	list := []gnet.ConnectionStat{
+		{Status: "ESTABLISHED"},
+		{Status: "ESTABLISHED"},
+		{Status: "TIME_WAIT"},
+		{Status: "LISTEN"},
+		{Status: "CLOSE_WAIT"},
+		{Status: "SYN_SENT"},
+	}
+	want := TCPConnStat{Total: 6, Established: 2, TimeWait: 1, Listen: 1, CloseWait: 1}
+	if got := aggregateTCPConnections(list); got != want {
+		t.Fatalf("aggregateTCPConnections() = %+v, want %+v", got, want)
+	}
+	if got := aggregateTCPConnections(nil); got != (TCPConnStat{}) {
+		t.Fatalf("aggregateTCPConnections(nil) = %+v, want zero", got)
+	}
 }
