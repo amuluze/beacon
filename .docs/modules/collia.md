@@ -4,7 +4,7 @@
 
 `collia` 是 Beacon Server-Agent 架构中的 **Agent 端**，承担以下职责：
 
-- 主机与容器指标采集：CPU、内存、磁盘、网络使用率与趋势（基于 `shirou/gopsutil/v3`）。
+- 主机与容器指标采集：CPU、内存、磁盘、网络使用率与趋势，以及 TCP 连接数（按 ESTABLISHED / TIME_WAIT / LISTEN / CLOSE_WAIT 分类，基于 `shirou/gopsutil/v3`）。
 - 本机 Docker 操作执行：依赖 `common/docker`（`github.com/amuluze/docker`），由 Server 通过反向 gRPC tunnel 调用。
 - 反向 gRPC tunnel 的 Agent 端：启动后主动连接 Beacon Server 的本机 Unix Socket，按 `agent_id` 接收 Server 的反向调用；控制面不使用 mTLS，注册仍校验 JoinToken。
 - 监控数据上报：优先经控制连接的数据流推送批次；HTTP `POST /api/v1/host/report` 保留为兼容回退（`task.report.url`）。

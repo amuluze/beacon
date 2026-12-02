@@ -51,9 +51,12 @@ type DiskIO struct {
 	IOWrite   float64 `json:"io_write"`
 }
 
+// DiskUsage 是单块磁盘在查询窗口内的两条序列：
+// Data 为读写速率，Space 为容量占用百分比（Value 取值 0–100）。
 type DiskUsage struct {
 	Device string   `json:"device"`
 	Data   []DiskIO `json:"data"`
+	Space  []Usage  `json:"space"`
 }
 
 type Net struct {
@@ -144,6 +147,24 @@ type NetUsageArgs struct {
 }
 type NetUsageReply struct {
 	Usage []NetUsage `json:"usage"`
+}
+
+// NetConnPoint 是某一时刻的 TCP 连接数快照（按状态分类）。
+type NetConnPoint struct {
+	Timestamp   int64 `json:"timestamp"`
+	Total       int   `json:"total"`
+	Established int   `json:"established"`
+	TimeWait    int   `json:"time_wait"`
+	Listen      int   `json:"listen"`
+	CloseWait   int   `json:"close_wait"`
+}
+
+type NetConnUsageArgs struct {
+	StartTime int64 `json:"start_time"`
+	EndTime   int64 `json:"end_time"`
+}
+type NetConnUsageReply struct {
+	Points []NetConnPoint `json:"points"`
 }
 
 type ContainerUsageArgs struct {

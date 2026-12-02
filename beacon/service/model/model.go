@@ -33,6 +33,7 @@ func (a *Models) GetAllModels() []interface{} {
 		new(MonitorMemory),
 		new(MonitorDisk),
 		new(MonitorNet),
+		new(MonitorNetConn),
 		new(MonitorDocker),
 		new(MonitorContainer),
 		new(MonitorImage),

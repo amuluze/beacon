@@ -2028,7 +2028,7 @@ paths:
     get:
       tags:
       - host
-      summary: 获取磁盘使用率
+      summary: 获取磁盘趋势（读写速率 + 容量占用百分比）
       operationId: diskUsage
       parameters:
       - "$ref": "#/components/parameters/XAgentID"
@@ -2102,6 +2102,45 @@ paths:
             application/json:
               schema:
                 "$ref": "#/components/schemas/NetworkUsageReply"
+  "/api/v1/host/net_conn_trending":
+    get:
+      tags:
+      - host
+      summary: 获取网络连接数
+      operationId: netConnUsage
+      parameters:
+      - "$ref": "#/components/parameters/XAgentID"
+      - in: query
+        name: end_time
+        required: false
+        schema:
+          type: integer
+          x-go-query: end_time
+      - in: query
+        name: start_time
+        required: false
+        schema:
+          type: integer
+          x-go-query: start_time
+      responses:
+        default:
+          description: 'Failure: status text from middleware, err/msg from business
+            handlers, or error from report/rate limiter'
+          content:
+            text/plain:
+              schema:
+                type: string
+            application/json:
+              schema:
+                oneOf:
+                - "$ref": "#/components/schemas/ErrorResponse"
+                - "$ref": "#/components/schemas/ReportError"
+        '200':
+          description: Success
+          content:
+            application/json:
+              schema:
+                "$ref": "#/components/schemas/NetConnUsageReply"
   "/api/v1/host/file_search":
     get:
       tags:
@@ -2529,7 +2568,6 @@ paths:
       - in: query
         name: type
         required: false
-        description: 审计来源过滤：system 仅返回系统（Agent）记录，operator 仅返回操作员记录，留空返回两者合并的时间线。
         schema:
           maxLength: 64
           type: string
@@ -3535,9 +3573,15 @@ components:
           type: array
         device:
           type: string
+        space:
+          items:
+            "$ref": "#/components/schemas/Usage"
+          nullable: true
+          type: array
       required:
       - device
       - data
+      - space
       type: object
       x-go-source: beacon/service/schema/host.go:DiskUsage
     DiskUsageArgs:
@@ -4559,6 +4603,8 @@ components:
           type: array
         memory:
           "$ref": "#/components/schemas/ReportMemoryReport"
+        net_conn:
+          "$ref": "#/components/schemas/ReportNetConnReport"
         nets:
           items:
             "$ref": "#/components/schemas/ReportNetReport"
@@ -5210,6 +5256,74 @@ components:
           type: string
           format: date-time
           nullable: true
+    NetConnPoint:
+      properties:
+        close_wait:
+          type: integer
+        established:
+          type: integer
+        listen:
+          type: integer
+        time_wait:
+          type: integer
+        timestamp:
+          type: integer
+        total:
+          type: integer
+      required:
+      - timestamp
+      - total
+      - established
+      - time_wait
+      - listen
+      - close_wait
+      type: object
+      x-go-source: beacon/service/schema/host.go:NetConnPoint
+    NetConnUsageArgs:
+      properties:
+        EndTime:
+          type: integer
+          x-go-query: end_time
+        StartTime:
+          type: integer
+          x-go-query: start_time
+      type: object
+      x-go-source: beacon/service/schema/host.go:NetConnUsageArgs
+    NetConnUsageReply:
+      properties:
+        points:
+          items:
+            "$ref": "#/components/schemas/NetConnPoint"
+          nullable: true
+          type: array
+      required:
+      - points
+      type: object
+      x-go-source: beacon/service/schema/host.go:NetConnUsageReply
+    ReportNetConnReport:
+      properties:
+        close_wait:
+          type: integer
+        established:
+          type: integer
+        listen:
+          type: integer
+        time_wait:
+          type: integer
+        timestamp:
+          format: date-time
+          type: string
+        total:
+          type: integer
+      required:
+      - timestamp
+      - total
+      - established
+      - time_wait
+      - listen
+      - close_wait
+      type: object
+      x-go-source: common/rpc/schema/report.go:NetConnReport
   securitySchemes:
     CookieAuth:
       type: apiKey

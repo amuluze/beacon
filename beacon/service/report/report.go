@@ -150,6 +150,22 @@ func (s *Service) Store(args rpcSchema.MonitorReportArgs) error {
 			}
 		}
 
+		// NetConn - append single snapshot. 未上报连接数的 Agent 会传零值时间戳，
+		// 跳过写入以免在趋势里插入一条空点。
+		if !args.NetConn.Timestamp.IsZero() {
+			if err := tx.Model(&model.MonitorNetConn{}).Create(&model.MonitorNetConn{
+				AgentID:     agentID,
+				Timestamp:   args.NetConn.Timestamp,
+				Total:       args.NetConn.Total,
+				Established: args.NetConn.Established,
+				TimeWait:    args.NetConn.TimeWait,
+				Listen:      args.NetConn.Listen,
+				CloseWait:   args.NetConn.CloseWait,
+			}).Error; err != nil {
+				return fmt.Errorf("create net connection report: %w", err)
+			}
+		}
+
 		// Docker - replace latest for this agent.
 		if err := tx.Unscoped().Where("agent_id = ?", agentID).Delete(&model.MonitorDocker{}).Error; err != nil {
 			return fmt.Errorf("delete docker report: %w", err)

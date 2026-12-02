@@ -6,7 +6,7 @@
 
 总览：
 
-- `beacon` Server：77 条业务路由（`/api/v1/*`）+ `/health`、`/ready` 探针 + 2 个 WebSocket 端点（`/ws/terminal`、`/ws/:id`）
+- `beacon` Server：78 条业务路由（`/api/v1/*`）+ `/health`、`/ready` 探针 + 2 个 WebSocket 端点（`/ws/terminal`、`/ws/:id`）
 
 ## 探针与中间件
 
@@ -127,8 +127,9 @@
 | GET | `/api/v1/host/disk_info` | `hostAPI.DiskInfo` | JWT + Casbin + Agent-ID | 磁盘信息 |
 | GET | `/api/v1/host/cpu_trending` | `hostAPI.CPUUsage` | JWT + Casbin + Agent-ID | CPU 使用率趋势（5/10/30min） |
 | GET | `/api/v1/host/mem_trending` | `hostAPI.MemUsage` | JWT + Casbin + Agent-ID | 内存使用率趋势 |
-| GET | `/api/v1/host/disk_trending` | `hostAPI.DiskUsage` | JWT + Casbin + Agent-ID | 磁盘使用率趋势 |
+| GET | `/api/v1/host/disk_trending` | `hostAPI.DiskUsage` | JWT + Casbin + Agent-ID | 磁盘趋势：按设备返回读写速率（`data`）与容量占用百分比（`space`，0–100），设备名升序 |
 | GET | `/api/v1/host/net_trending` | `hostAPI.NetUsage` | JWT + Casbin + Agent-ID | 网络使用率趋势 |
+| GET | `/api/v1/host/net_conn_trending` | `hostAPI.NetConnUsage` | JWT + Casbin + Agent-ID | 网络连接数趋势 |
 | GET | `/api/v1/host/file_search` | `hostAPI.FilesSearch` | JWT + Casbin + Agent-ID | 文件搜索 |
 | POST | `/api/v1/host/file_download` | `hostAPI.FileDownload` | JWT + Casbin + Agent-ID | 文件下载 |
 | POST | `/api/v1/host/file_delete` | `hostAPI.FileDelete` | JWT + Casbin + Agent-ID | 文件删除 |

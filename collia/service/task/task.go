@@ -37,11 +37,21 @@ type MonitorReport struct {
 	Memory     *MemoryReport
 	Disks      []*DiskReport
 	Nets       []*NetReport
+	NetConn    *NetConnReport
 	Docker     *DockerReport
 	Containers []*ContainerReport
 	Images     []*ImageReport
 	Networks   []*NetworkReport
 	Error      error
+}
+
+// NetConnReport 是本机 TCP 连接数快照（按状态分类）。
+type NetConnReport struct {
+	Total       int
+	Established int
+	TimeWait    int
+	Listen      int
+	CloseWait   int
 }
 
 type HostReport struct {
@@ -151,6 +161,7 @@ func (a *Task) Report(timestamp time.Time) (*MonitorReport, error) {
 		Memory:     memoryReport,
 		Disks:      diskReports,
 		Nets:       netReports,
+		NetConn:    a.NetConnTask(),
 		Docker:     a.DockerTask(),
 		Containers: a.ContainerTask(),
 		Images:     a.ImageTask(),

@@ -277,6 +277,7 @@ type FakeHostRepo struct {
 	DiskInfoFn     func(context.Context, rpcSchema.DiskInfoArgs) (rpcSchema.DiskInfoReply, error)
 	DiskUsageFn    func(context.Context, rpcSchema.DiskUsageArgs) (rpcSchema.DiskUsageReply, error)
 	NetUsageFn     func(context.Context, rpcSchema.NetUsageArgs) (rpcSchema.NetUsageReply, error)
+	NetConnUsageFn func(context.Context, rpcSchema.NetConnUsageArgs) (rpcSchema.NetConnUsageReply, error)
 	FilesSearchFn  func(context.Context, rpcSchema.FilesSearchArgs) (rpcSchema.FilesSearchReply, error)
 	FileDownloadFn func(context.Context, rpcSchema.FileDownloadArgs) (rpcSchema.FileDownloadReply, error)
 	FileDeleteFn   func(context.Context, rpcSchema.FileDeleteArgs) error
@@ -307,6 +308,9 @@ func (f *FakeHostRepo) DiskUsage(ctx context.Context, args rpcSchema.DiskUsageAr
 }
 func (f *FakeHostRepo) NetUsage(ctx context.Context, args rpcSchema.NetUsageArgs) (rpcSchema.NetUsageReply, error) {
 	return f.NetUsageFn(ctx, args)
+}
+func (f *FakeHostRepo) NetConnUsage(ctx context.Context, args rpcSchema.NetConnUsageArgs) (rpcSchema.NetConnUsageReply, error) {
+	return f.NetConnUsageFn(ctx, args)
 }
 func (f *FakeHostRepo) FilesSearch(ctx context.Context, args rpcSchema.FilesSearchArgs) (rpcSchema.FilesSearchReply, error) {
 	return f.FilesSearchFn(ctx, args)
