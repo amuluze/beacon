@@ -120,8 +120,17 @@ func GetDiskInfo(devices map[string]struct{}) (map[string]DiskInfo, error) {
 //
 // 用 "tcp" 而非 "tcp4"/"tcp6"：kind 参数在后两者上按协议族过滤，
 // 只取 "tcp" 才能同时覆盖 IPv4 与 IPv6 的连接。
-// 某些平台（如容器内缺少 /proc 权限）会返回部分或空结果，此时不视为错误，
-// 由调用方按 0 上报，避免连接数采集失败拖垮整批监控数据。
+//
+// 采集本身失败（如容器内缺少 /proc 权限、无 netstat 权限）时返回错误，
+// 错误原样交给调用方，由上层决定跳过本次采样——是否可降级是上报策略，
+// 不属于采集函数的职责。
+//
+// 注意区分两种「零」：读到空列表时返回 err == nil 与全 0 计数，这是本机确实
+// 没有 TCP 连接，是有效采样值，应当照常上报；只有 err != nil 才是采集失败。
+//
+// Total 是全部 TCP socket 数，等于已知状态计数之和加上其余状态
+// （SYN_SENT、FIN_WAIT1/2、CLOSING、LAST_ACK、CLOSED 等未单独计数），
+// 因此 Total 通常大于 Established + TimeWait + Listen + CloseWait。
 func GetTCPConnections() (TCPConnStat, error) {
 	ctx := context.WithValue(context.Background(), common.EnvKey, common.EnvMap{})
 

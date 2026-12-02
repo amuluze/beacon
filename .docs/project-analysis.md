@@ -65,7 +65,7 @@
 
 测试库存按Git可见且实际存在的 `*_test.go`、`*.test.ts`、`*.spec.ts` 文件统计并完整展开；门禁自身的Ruby回归由 `ruby scripts/doc-check-test.rb` 独立运行，不计入此Go/TypeScript库存。Domain Spec 中的验收方式不代表测试已经证明整个约束成立。
 
-- Test files discovered: 155
+- Test files discovered: 156
 
 <!-- test-inventory:start -->
 - `beacon/pkg/auth/jwtauth/auth_test.go`
@@ -202,6 +202,7 @@
 - `collia/service/rpc/file_test.go`
 - `collia/service/rpc/lifecycle_test.go`
 - `collia/service/rpc/terminal_test.go`
+- `collia/service/task/host_test.go`
 - `collia/service/task_test.go`
 - `collia/service/transport_security_test.go`
 - `common/database/db_log_test.go`
