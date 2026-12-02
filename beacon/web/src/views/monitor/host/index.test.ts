@@ -140,7 +140,18 @@ beforeEach(() => {
     queryCPUUsage.mockResolvedValue(trendData(12.3))
     queryMemInfo.mockResolvedValue({ data: { percent: 45.6, total: 2048, used: 1024, stale: false, timestamp: 100 } })
     queryMemUsage.mockResolvedValue(trendData(45.6))
-    queryDiskInfo.mockResolvedValue({ data: { info: [] } })
+    queryDiskInfo.mockResolvedValue({
+        data: {
+            info: [{
+                device: 'disk0',
+                percent: 68.4,
+                total: 66 * 1024 ** 3,
+                used: Math.round(0.684 * 66 * 1024 ** 3),
+                timestamp: 100,
+            }],
+            freshness: { collected_at: 100, age_seconds: 0, stale: false, degraded: false },
+        },
+    })
     queryDiskUsage.mockResolvedValue({
         data: {
             usage: [{
@@ -175,8 +186,8 @@ describe('host monitor time density', () => {
         // 不再保留 host-monitor__* 局部覆盖，确保与容器监控图表高度一致。
         expect(wrapper.find('.host-monitor').exists()).toBe(true)
         expect(wrapper.findAll('.am-chart-grid')).toHaveLength(1)
-        // 磁盘容量卡与网络连接数卡各独占一行，因此共 4 个 row / 6 个图区 / 6 张图卡。
-        expect(wrapper.findAll('.am-chart-row')).toHaveLength(4)
+        // 六张卡按 2 列三行排布：磁盘容量与网络连接数并排占第 3 行，共 3 个 row / 6 个图区 / 6 张图卡。
+        expect(wrapper.findAll('.am-chart-row')).toHaveLength(3)
         expect(wrapper.findAll('.am-chart-area')).toHaveLength(6)
         expect(wrapper.findAll('.am-chart-card')).toHaveLength(6)
         expect(wrapper.text()).not.toContain('agent.openTerminal')
@@ -344,7 +355,8 @@ describe('host monitor metric summaries', () => {
             '1.00 KB / 2.00 KB · 45.6%',
             '读 1.00 KB/s / 写 2.00 KB/s',
             '接收 4.00 KB/s · 发送 8.00 KB/s',
-            '最高 68.4% · 1 块磁盘',
+            // 容量卡与内存卡同构：绝对值回答「还剩多少 G」，百分比回答「占了多少比例」。
+            '45.1 GB / 66.0 GB · 68.4%',
             '总数 52 · ESTABLISHED 31',
         ])
     })
@@ -384,6 +396,45 @@ describe('host monitor metric summaries', () => {
         // 连接数没有网卡维度，序列直接来自 point 列，按时间戳升序。
         expect(netConn.series[0].data.map((point: [number, number]) => point[1])).toEqual([40, 52])
         expect(netConn.series[1].data.map((point: [number, number]) => point[1])).toEqual([20, 31])
+    })
+
+    it('shows disk usage in absolute units and sums every reported device', async () => {
+        queryDiskInfo.mockResolvedValue({
+            data: {
+                info: [
+                    { device: 'disk0', percent: 30, total: 100 * 1024 ** 3, used: 30 * 1024 ** 3, timestamp: 100 },
+                    { device: 'disk1', percent: 80, total: 50 * 1024 ** 3, used: 40 * 1024 ** 3, timestamp: 100 },
+                ],
+                freshness: { collected_at: 100, age_seconds: 0, stale: false, degraded: false },
+            },
+        })
+        queryDiskUsage.mockResolvedValue({
+            data: {
+                usage: [
+                    { device: 'disk0', data: [{ timestamp: 900, io_read: 1, io_write: 2 }], space: [{ timestamp: 900, value: 30 }] },
+                    { device: 'disk1', data: [{ timestamp: 900, io_read: 3, io_write: 4 }], space: [{ timestamp: 900, value: 80 }] },
+                ],
+            },
+        })
+
+        const wrapper = mountHostMonitor()
+        await flushPromises()
+
+        // 已用 / 总容量按所有磁盘合计，峰值取磁盘维度而不是合计后的比例。
+        expect(wrapper.findAll('.am-chart-card-percent')[4].text()).toBe('70.0 GB / 150.0 GB · 80.0%')
+    })
+
+    it('falls back to the percentage wording when disk capacity bytes are missing', async () => {
+        // disk_info 缺样本时只有百分比序列可用：不编造绝对值，退回块数与峰值口径。
+        queryDiskInfo.mockResolvedValue({ data: { info: [] } })
+        queryDiskUsage.mockResolvedValue({
+            data: { usage: [{ device: 'disk0', data: [{ timestamp: 900, io_read: 1, io_write: 2 }], space: [{ timestamp: 900, value: 68.4 }] }] },
+        })
+
+        const wrapper = mountHostMonitor()
+        await flushPromises()
+
+        expect(wrapper.findAll('.am-chart-card-percent')[4].text()).toBe('最高 68.4% · 1 块磁盘')
     })
 })
 
