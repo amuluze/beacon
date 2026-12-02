@@ -358,7 +358,12 @@ else:
     task_ok, script_ok, script_bad, unchecked = 0, 0, [], []
     task_available = subprocess.run(['bash', '-c', 'command -v task >/dev/null'], capture_output=True).returncode == 0
     if task_available:
-        out = subprocess.run(['task', '--list'], capture_output=True, text=True).stdout
+        # GitHub Actions 会在 stdout 非 TTY 时仍启用 ANSI 颜色；Task 输出行
+        # 因此可能以 \x1b[33m* 开头。先关闭颜色并剥离 CSI 序列，避免解析器
+        # 把整份任务列表当成空列表。
+        task_env = {**os.environ, 'NO_COLOR': '1'}
+        out = subprocess.run(['task', '--list'], capture_output=True, text=True, env=task_env).stdout
+        out = re.sub(r'\x1b\[[0-9;]*[A-Za-z]', '', out)
         avail = set()
         for line in out.split('\n'):
             line = line.strip()
