@@ -29,6 +29,8 @@ const interrupted = computed(() => formatMonitorAge(Math.floor(Date.now() / 1000
 const lastSampleText = computed(() => formatSampleTime(props.lastSampleAt))
 
 function rowAge(lastSampleAt: number): string {
+  if (!lastSampleAt)
+    return '-'
   return formatMonitorAge(Math.floor(Date.now() / 1000) - lastSampleAt)
 }
 </script>

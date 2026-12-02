@@ -162,15 +162,23 @@ async function renderMem(param: MonitorTimeRange, refreshID: number) {
 }
 
 // Disk
-const diskInfo = ref<{ device: string, stale?: boolean, timestamp?: number }[]>([])
+const diskInfo = ref<{ device: string, percent: number, stale?: boolean, timestamp?: number }[]>([])
 const diskIo = ref({ read: '-', write: '-' })
 const diskFreshness = ref<Freshness>({ collected_at: 0, age_seconds: 0, stale: false, degraded: false })
 const diskStale = computed(() => diskInfo.value.some(item => item.stale) || diskFreshness.value.stale)
-// 每块磁盘的最新占用百分比，图卡指标行与过期态都读这一份。
+// 趋势窗口内每块磁盘的最新占用百分比，图卡曲线沿用趋势。
 const diskSpaceLatest = ref<{ device: string, percent: number }[]>([])
 // 每块磁盘的实际用量（字节），供指标行与 tooltip 成「多少 G / 多少 M」；
 // 百分比序列本身跨盘可比，绝对用量来自同一批 disk_info 样本。
-const diskSpaceBytes = ref<Record<string, { used: number, total: number }>>({})
+const diskSpaceBytes = ref<Record<string, { used: number, total: number } | null>>({})
+// 字节样本对应的采集时刻（Unix 秒），tooltip 只在该点显示绝对用量，避免历史点被最新值污染。
+const diskSpaceBytesAt = ref<Record<string, number>>({})
+// 最新占用百分比：优先 disk_info 的最新快照，缺失时回退趋势窗口的最后点。
+const diskLatest = computed(() => {
+  if (diskInfo.value.length)
+    return diskInfo.value.map(item => ({ device: item.device, percent: item.percent }))
+  return diskSpaceLatest.value
+})
 // 容量序列的最后采样时刻，供 disk_info 缺失时兜底标签时间。
 const diskSpaceLatestAt = ref(0)
 const diskTimestamp = computed(() => diskInfo.value.find(item => item.stale)?.timestamp || diskInfo.value[0]?.timestamp || diskSpaceLatestAt.value || 0)
@@ -183,12 +191,21 @@ async function renderDiskInfo(refreshID: number) {
     return
   diskInfo.value = (data.info || []).map((item: any) => ({
     device: item.device,
+    percent: Number.isFinite(Number(item.percent)) ? Number(item.percent) : 0,
     stale: Boolean(item.stale),
     timestamp: item.timestamp,
   }))
-  // 字节值单独留存：指标行与 tooltip 要「多少 G / 多少 M」，items 只用于过期态判定与时间兜底。
+  // 字节值单独留存：指标行与 tooltip 要「多少 G / 多少 M」。
+  // 缺失或非正的 total 视为没有样本，避免把不完整容量当成 0 计入合计。
   diskSpaceBytes.value = Object.fromEntries(
-    (data.info || []).map((item: any) => [item.device, { used: Number(item.used) || 0, total: Number(item.total) || 0 }]),
+    (data.info || []).map((item: any) => {
+      const used = Number(item.used)
+      const total = Number(item.total)
+      return [item.device, Number.isFinite(used) && Number.isFinite(total) && total > 0 ? { used, total } : null]
+    }),
+  )
+  diskSpaceBytesAt.value = Object.fromEntries(
+    (data.info || []).map((item: any) => [item.device, Number(item.timestamp) || 0]),
   )
   if (data.freshness)
     diskFreshness.value = data.freshness
@@ -249,8 +266,11 @@ async function renderDisk(param: MonitorTimeRange, refreshID: number) {
   set(diskSpaceOption, 'tooltip.formatter', (params: any) => {
     const items = Array.isArray(params) ? params : [params]
     return items.map((item: any) => {
+      const pointAt = Math.round(Number(Array.isArray(item.value) ? item.value[0] : 0) / 1000)
       const percent = Number(Array.isArray(item.value) ? item.value[1] : item.value)
-      const bytes = diskSpaceBytes.value[item.seriesName]
+      const bytesAt = diskSpaceBytesAt.value[item.seriesName]
+      // 只在悬停点与 disk_info 样本同刻时补绝对用量；历史点不能复用最新快照。
+      const bytes = bytesAt && pointAt === bytesAt ? diskSpaceBytes.value[item.seriesName] : null
       const usage = bytes ? ` · ${formatBytesCompact(bytes.used)} / ${formatBytesCompact(bytes.total)}` : ''
       return `${item.seriesName}: ${percent.toFixed(1)}%${usage}`
     }).join('<br/>')
@@ -304,21 +324,31 @@ async function renderNet(param: MonitorTimeRange, refreshID: number) {
 const netConnOption = reactive<EChartsOption>(cloneDeep(netConnTrendingOption))
 const netConnInfo = ref<{ total: number, established: number, timeWait: number } | null>(null)
 const netConnTimestamp = ref(0)
+const netConnFreshness = ref<Freshness>({ collected_at: 0, age_seconds: 0, stale: false, degraded: false })
 async function renderNetConn(param: MonitorTimeRange, refreshID: number) {
   const { data } = await queryNetConnUsage(param as any)
   if (!isLatestRefresh(refreshID))
     return
   const points: NetConnPoint[] = data.points || []
-  if (points.length === 0) {
+  // 窗口外的最新样本仍要用于过期面板；只有从未采集过才显示“未采集”。
+  const latest = data.latest ?? points[points.length - 1] ?? null
+  if (!latest) {
     netConnInfo.value = null
     netConnTimestamp.value = 0
+    netConnFreshness.value = { collected_at: 0, age_seconds: 0, stale: false, degraded: false }
     set(netConnOption, 'series', [])
     set(netConnOption, 'legend.data', [])
     return
   }
-  const last = points[points.length - 1]
-  netConnTimestamp.value = last.timestamp
-  netConnInfo.value = { total: last.total, established: last.established, timeWait: last.time_wait }
+  netConnTimestamp.value = latest.timestamp
+  netConnInfo.value = { total: latest.total, established: latest.established, timeWait: latest.time_wait }
+  if (data.freshness)
+    netConnFreshness.value = data.freshness
+  if (points.length === 0) {
+    set(netConnOption, 'series', [])
+    set(netConnOption, 'legend.data', [])
+    return
+  }
   // §7.1 连接总数取 chart-4、ESTABLISHED 取 chart-2：前者是总量，后者是真正活跃的那部分。
   const palette = resolveChartPalette()
   const series = [
@@ -349,43 +379,48 @@ const { t } = useI18n()
 const cpuMetric = computed(() => cpuCores.value > 0 ? `当前 ${cpuPercent.value} · ${cpuCores.value} 核` : `当前 ${cpuPercent.value}`)
 const memMetric = computed(() => `${memInfo.value.used} / ${memInfo.value.total} · ${memInfo.value.percent}`)
 const diskMaxPercent = computed(() => {
-  if (!diskSpaceLatest.value.length)
+  if (!diskLatest.value.length)
     return '-'
-  const max = Math.max(...diskSpaceLatest.value.map(item => Number.isFinite(item.percent) ? item.percent : 0))
+  const max = Math.max(...diskLatest.value.map(item => Number.isFinite(item.percent) ? item.percent : 0))
   return `${max.toFixed(1)}%`
 })
 // 占用最高的那块设备名，过期态脚注指向它而不是列表首块。
 const diskPeakDevice = computed(() => {
-  if (!diskSpaceLatest.value.length)
+  if (!diskLatest.value.length)
     return '-'
-  const peak = diskSpaceLatest.value.reduce((acc, item) => item.percent > acc.percent ? item : acc)
+  const peak = diskLatest.value.reduce((acc, item) => item.percent > acc.percent ? item : acc)
   return peak.device
 })
 // 全部磁盘的已用 / 总容量合计，成「多少 G / 多少 M」的绝对值。
-// 只有每块上报设备都拿到字节数才合计：缺一块就只加一部分会把总量算小，
-// 此时宁可退回百分比口径，也不给出一个偏小的绝对值。
+// 以 disk_info 的最新快照为设备全集；只有每块设备都拿到有效 total 才合计，
+// 缺一块就退回百分比口径，避免把不完整容量算小。
 const diskSpaceTotalBytes = computed(() => {
-  const devices = diskSpaceLatest.value.map(item => item.device)
+  const devices = diskInfo.value.map(item => item.device)
   if (!devices.length)
     return null
-  const covered = devices.every(device => diskSpaceBytes.value[device])
+  const covered = devices.every((device) => {
+    const bytes = diskSpaceBytes.value[device]
+    return Boolean(bytes && Number.isFinite(bytes.used) && Number.isFinite(bytes.total) && bytes.total > 0)
+  })
   if (!covered)
     return null
   const sum = devices.reduce((acc, device) => {
     const bytes = diskSpaceBytes.value[device]
+    if (!bytes)
+      return acc
     return { used: acc.used + bytes.used, total: acc.total + bytes.total }
   }, { used: 0, total: 0 })
   return sum.total > 0 ? sum : null
 })
 // 容量卡指标行改成「已用 / 总容量 + 最高占用」，与内存卡 `used / total · percent` 同构：
 // 绝对值回答「还剩多少 G」，百分比回答「占了多少比例」，两个问题都要答。
-// 字节数来自 disk_info 同一批样本；容量缺失时退回「最高 X% · N 块磁盘」，不编造绝对值。
+// 字节数来自 disk_info 最新快照；容量缺失时退回「最高 X% · N 块磁盘」，不编造绝对值。
 const diskSpaceMetric = computed(() => {
-  if (!diskSpaceLatest.value.length)
+  if (!diskLatest.value.length)
     return '-'
   const bytes = diskSpaceTotalBytes.value
   if (!bytes)
-    return `最高 ${diskMaxPercent.value} · ${diskSpaceLatest.value.length} 块磁盘`
+    return `最高 ${diskMaxPercent.value} · ${diskLatest.value.length} 块磁盘`
   return `${formatBytesCompact(bytes.used)} / ${formatBytesCompact(bytes.total)} · ${diskMaxPercent.value}`
 })
 const diskMetric = computed(() => `读 ${diskIo.value.read} / 写 ${diskIo.value.write}`)
@@ -396,6 +431,7 @@ const netConnMetric = computed(() => {
     return '-'
   return `总数 ${netConnInfo.value.total} · ESTABLISHED ${netConnInfo.value.established}`
 })
+const netConnStale = computed(() => Boolean(netConnInfo.value) && netConnFreshness.value.stale)
 
 // §7.5 数据过期：任一主机指标过期即进入过期态；卡片保留最后采样值，不判断阈值。
 const containerStale = ref({ avgCpu: '-', memSum: '-', lastSampleAt: 0 })
@@ -482,8 +518,8 @@ const staleKpis = computed<StaleKpi[]>(() => {
     {
       key: 'net_conn',
       label: 'TCP 连接数',
-      value: netConnInfo.value ? `${netConnInfo.value.total}` : '-',
-      note: netConnInfo.value ? `ESTABLISHED ${netConnInfo.value.established} · TIME_WAIT ${netConnInfo.value.timeWait}` : '连接数采样停在上报中断前',
+      value: netConnInfo.value ? `${netConnInfo.value.total}` : '未采集',
+      note: netConnInfo.value ? `ESTABLISHED ${netConnInfo.value.established} · TIME_WAIT ${netConnInfo.value.timeWait}` : '旧版 Agent 未上报或采集不可用',
       lastSampleAt: netConnTimestamp.value,
     },
   ]
@@ -495,7 +531,7 @@ const staleRows = computed<StaleDetailRow[]>(() => {
     { key: 'memory', label: '内存使用率', value: memInfo.value.percent, lastSampleAt: memInfo.value.timestamp },
     { key: 'disk_io', label: '磁盘 IO', value: `读 ${diskIo.value.read} / 写 ${diskIo.value.write}`, lastSampleAt: diskTimestamp.value || diskFreshness.value.collected_at },
     { key: 'net', label: '网络流量', value: `收 ${netInfo.value[0]?.read ?? '-'} / 发 ${netInfo.value[0]?.write ?? '-'}`, lastSampleAt: netTimestamp.value },
-    { key: 'net_conn', label: 'TCP 连接数', value: netConnInfo.value ? `${netConnInfo.value.total} 条（ESTABLISHED ${netConnInfo.value.established}）` : '-', lastSampleAt: netConnTimestamp.value },
+    { key: 'net_conn', label: 'TCP 连接数', value: netConnInfo.value ? `${netConnInfo.value.total} 条（ESTABLISHED ${netConnInfo.value.established}）` : '未采集', lastSampleAt: netConnTimestamp.value },
   ]
   if (containerStale.value.avgCpu !== '-')
     rows.push({ key: 'container_cpu', label: '容器 CPU 使用率', value: containerStale.value.avgCpu, lastSampleAt: containerStale.value.lastSampleAt })
@@ -667,7 +703,7 @@ onUnmounted(() => {
                             <span class="am-chart-card-title">网络连接数</span>
                             <span class="am-chart-card-percent accent-chart-3">{{ netConnMetric }}</span>
                         </div>
-                        <DataStaleTag :stale="staleActive" :timestamp="netConnTimestamp" />
+                        <DataStaleTag :stale="netConnStale" :timestamp="netConnTimestamp" />
                     </div>
                     <div class="am-chart-area">
                         <echarts :option="netConnOption" />

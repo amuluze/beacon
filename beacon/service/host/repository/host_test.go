@@ -308,6 +308,7 @@ func TestNetConnUsageFiltersAgentAndOrdersByTime(t *testing.T) {
 	rows := []model.MonitorNetConn{
 		{AgentID: "agent-a", Timestamp: now, Total: 90, Established: 50, TimeWait: 20, Listen: 10, CloseWait: 5},
 		{AgentID: "agent-a", Timestamp: now.Add(-time.Minute), Total: 80, Established: 40, TimeWait: 15, Listen: 8, CloseWait: 4},
+		{AgentID: "agent-a", Timestamp: now.Add(-10 * time.Minute), Total: 70, Established: 30, TimeWait: 9, Listen: 4, CloseWait: 1},
 		{AgentID: "agent-b", Timestamp: now, Total: 999, Established: 999},
 	}
 	if err := db.Create(&rows).Error; err != nil {
@@ -339,5 +340,12 @@ func TestNetConnUsageFiltersAgentAndOrdersByTime(t *testing.T) {
 		if p.Total == 999 {
 			t.Fatal("agent-b data leaked into agent-a scope")
 		}
+	}
+	// 窗口外的最新样本仍随响应返回，供过期态保留最后值。
+	if reply.Latest == nil || reply.Latest.Total != 90 {
+		t.Fatalf("latest = %+v, want total 90", reply.Latest)
+	}
+	if reply.Freshness.CollectedAt != now.Unix() {
+		t.Fatalf("freshness collected_at = %d, want %d", reply.Freshness.CollectedAt, now.Unix())
 	}
 }

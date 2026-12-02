@@ -5,6 +5,7 @@ import (
 	"testing"
 	"time"
 
+	"beacon/service/schema"
 	"beacon/service/testutil"
 	rpcSchema "common/rpc/schema"
 )
@@ -59,5 +60,39 @@ func TestHostServiceComputesInfoStalenessFromTimestamp(t *testing.T) {
 	}
 	if disk.Info[1].Timestamp != staleTime.Unix() || !disk.Info[1].Stale {
 		t.Fatalf("stale disk timestamp/stale = (%d, %v), want (%d, true)", disk.Info[1].Timestamp, disk.Info[1].Stale, staleTime.Unix())
+	}
+}
+
+func TestHostServiceMapsNetConnLatestAndFreshness(t *testing.T) {
+	repo := &testutil.FakeHostRepo{
+		NetConnUsageFn: func(context.Context, rpcSchema.NetConnUsageArgs) (rpcSchema.NetConnUsageReply, error) {
+			return rpcSchema.NetConnUsageReply{
+				Points: []rpcSchema.NetConnPoint{{Timestamp: 700, Total: 70}},
+				Latest: &rpcSchema.NetConnPoint{
+					Timestamp:   700,
+					Total:       70,
+					Established: 44,
+					TimeWait:    10,
+					Listen:      5,
+					CloseWait:   2,
+				},
+				Freshness: rpcSchema.Freshness{CollectedAt: 700, AgeSeconds: 1},
+			}, nil
+		},
+	}
+	svc := NewHostService(repo)
+
+	got, err := svc.NetConnUsage(context.Background(), schema.NetConnUsageArgs{StartTime: 1, EndTime: 2})
+	if err != nil {
+		t.Fatalf("NetConnUsage: %v", err)
+	}
+	if len(got.Points) != 1 || got.Points[0].Total != 70 {
+		t.Fatalf("points = %+v, want one point with total 70", got.Points)
+	}
+	if got.Latest == nil || got.Latest.Total != 70 || got.Latest.Established != 44 {
+		t.Fatalf("latest = %+v, want total 70 / established 44", got.Latest)
+	}
+	if got.Freshness.CollectedAt != 700 || got.Freshness.AgeSeconds != 1 {
+		t.Fatalf("freshness = %+v, want collected_at 700 / age 1", got.Freshness)
 	}
 }
