@@ -261,6 +261,17 @@ func (h *HostService) NetConnUsage(ctx context.Context, args schema.NetConnUsage
 		})
 	}
 	reply.Points = points
+	if rpcReply.Latest != nil {
+		reply.Latest = &schema.NetConnPoint{
+			Timestamp:   rpcReply.Latest.Timestamp,
+			Total:       rpcReply.Latest.Total,
+			Established: rpcReply.Latest.Established,
+			TimeWait:    rpcReply.Latest.TimeWait,
+			Listen:      rpcReply.Latest.Listen,
+			CloseWait:   rpcReply.Latest.CloseWait,
+		}
+	}
+	reply.Freshness = mapFreshness(rpcReply.Freshness)
 	return reply, nil
 }
 

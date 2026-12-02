@@ -5291,6 +5291,12 @@ components:
       x-go-source: beacon/service/schema/host.go:NetConnUsageArgs
     NetConnUsageReply:
       properties:
+        freshness:
+          "$ref": "#/components/schemas/Freshness"
+        latest:
+          allOf:
+          - "$ref": "#/components/schemas/NetConnPoint"
+          nullable: true
         points:
           items:
             "$ref": "#/components/schemas/NetConnPoint"
@@ -5298,6 +5304,7 @@ components:
           type: array
       required:
       - points
+      - freshness
       type: object
       x-go-source: beacon/service/schema/host.go:NetConnUsageReply
     ReportNetConnReport:

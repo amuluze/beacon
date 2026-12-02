@@ -79,6 +79,9 @@ export interface NetConnPoint {
 
 export interface NetConnUsageResult {
     points: NetConnPoint[]
+    /** 最新采样，不受查询窗口限制；旧版 Agent 未上报时为空 */
+    latest?: NetConnPoint | null
+    freshness?: Freshness
 }
 
 export interface CPUInfo {

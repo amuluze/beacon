@@ -28,6 +28,10 @@ const apiMocks = vi.hoisted(() => ({
     queryNetworkUsage: vi.fn(),
 }))
 
+const containerApiMocks = vi.hoisted(() => ({
+    queryContainersUsage: vi.fn(),
+}))
+
 const {
     queryCPUInfo,
     queryCPUUsage,
@@ -41,12 +45,18 @@ const {
 
 vi.mock('element-plus', async (importOriginal) => {
     const actual = await importOriginal<typeof import('element-plus')>()
-    return {
-        ...actual,
-        dayjs: (value?: number) => ({
+    const dayjs = Object.assign(
+        (value?: number) => ({
             format: () => String(value ?? ''),
             unix: () => clock.unixTime++,
         }),
+        {
+            unix: (value: number) => ({ format: () => String(value) }),
+        },
+    )
+    return {
+        ...actual,
+        dayjs,
     }
 })
 
@@ -67,6 +77,7 @@ vi.mock('@/hooks/useAgentSelection', async () => {
 })
 
 vi.mock('@/api/host', () => apiMocks)
+vi.mock('@/api/container', () => containerApiMocks)
 
 vi.mock('vue-i18n', () => ({
     useI18n: () => ({ t: (key: string) => key }),
@@ -171,6 +182,9 @@ beforeEach(() => {
                 { timestamp: 900, total: 52, established: 31, time_wait: 12, listen: 6, close_wait: 3 },
             ],
         },
+    })
+    containerApiMocks.queryContainersUsage.mockResolvedValue({
+        data: { cpu_usage: {}, mem_usage: {}, freshness: { collected_at: 0 } },
     })
 })
 
@@ -382,7 +396,8 @@ describe('host monitor metric summaries', () => {
         const metrics = wrapper.findAll('.am-chart-card-percent').map(metric => metric.text())
         expect(metrics[2]).toBe('读 - / 写 -')
         expect(metrics[3]).toBe('接收 - · 发送 -')
-        expect(metrics[4]).toBe('-')
+        // 容量卡回退到 disk_info 最新快照，趋势窗口为空时仍保留最后容量。
+        expect(metrics[4]).toBe('45.1 GB / 66.0 GB · 68.4%')
         expect(metrics[5]).toBe('-')
     })
 
@@ -435,6 +450,101 @@ describe('host monitor metric summaries', () => {
         await flushPromises()
 
         expect(wrapper.findAll('.am-chart-card-percent')[4].text()).toBe('最高 68.4% · 1 块磁盘')
+    })
+
+    it('keeps the last disk sample in the stale panel when the trend window is empty', async () => {
+        queryCPUInfo.mockResolvedValue({
+            data: {
+                percent: 12.3,
+                stale: true,
+                timestamp: 100,
+                freshness: { collected_at: 100, age_seconds: 999, stale: true, degraded: true },
+            },
+        })
+        queryDiskUsage.mockResolvedValue({ data: { usage: [] } })
+
+        const wrapper = mountHostMonitor()
+        await flushPromises()
+
+        const panel = wrapper.findComponent({ name: 'MonitorStalePanel' })
+        expect(panel.exists()).toBe(true)
+        const kpis = panel.props('kpis') as Array<{ key: string, value: string }>
+        expect(kpis.find(item => item.key === 'disk')?.value).toBe('68.4%')
+        expect(wrapper.findAll('.am-chart-grid')).toHaveLength(0)
+    })
+
+    it('does not sum capacity when any reported device lacks a valid total', async () => {
+        queryDiskInfo.mockResolvedValue({
+            data: {
+                info: [
+                    { device: 'disk0', percent: 30, total: 100 * 1024 ** 3, used: 30 * 1024 ** 3, timestamp: 100 },
+                    { device: 'disk1', percent: 80, total: 0, used: 0, timestamp: 100 },
+                ],
+                freshness: { collected_at: 100, age_seconds: 0, stale: false, degraded: false },
+            },
+        })
+        queryDiskUsage.mockResolvedValue({
+            data: {
+                usage: [
+                    { device: 'disk0', data: [{ timestamp: 900, io_read: 1, io_write: 2 }], space: [{ timestamp: 900, value: 30 }] },
+                    { device: 'disk1', data: [{ timestamp: 900, io_read: 3, io_write: 4 }], space: [{ timestamp: 900, value: 80 }] },
+                ],
+            },
+        })
+
+        const wrapper = mountHostMonitor()
+        await flushPromises()
+
+        expect(wrapper.findAll('.am-chart-card-percent')[4].text()).toBe('最高 80.0% · 2 块磁盘')
+    })
+
+    it('only appends absolute capacity to the matching sample timestamp', async () => {
+        const wrapper = mountHostMonitor()
+        await flushPromises()
+
+        const formatter = chartOptions(wrapper)[4].tooltip.formatter
+        expect(formatter([{ seriesName: 'disk0', value: [900_000, 68.4] }])).toBe('disk0: 68.4%')
+        expect(formatter([{ seriesName: 'disk0', value: [100_000, 68.4] }])).toContain('45.1 GB / 66.0 GB')
+    })
+
+    it('uses the latest connection sample outside the window and marks it stale', async () => {
+        queryNetConnUsage.mockResolvedValue({
+            data: {
+                points: [],
+                latest: { timestamp: 700, total: 70, established: 44, time_wait: 10, listen: 5, close_wait: 2 },
+                freshness: { collected_at: 700, age_seconds: 999, stale: true, degraded: true },
+            },
+        })
+
+        const wrapper = mountHostMonitor()
+        await flushPromises()
+
+        expect(wrapper.findAll('.am-chart-card-percent')[5].text()).toBe('总数 70 · ESTABLISHED 44')
+        expect(chartOptions(wrapper)[5].series).toEqual([])
+    })
+
+    it('shows an uncaptured state for legacy agents without connection samples', async () => {
+        queryCPUInfo.mockResolvedValue({
+            data: {
+                percent: 12.3,
+                stale: true,
+                timestamp: 100,
+                freshness: { collected_at: 100, age_seconds: 999, stale: true, degraded: true },
+            },
+        })
+        queryNetConnUsage.mockResolvedValue({ data: { points: [] } })
+
+        const wrapper = mountHostMonitor()
+        await flushPromises()
+
+        const panel = wrapper.findComponent({ name: 'MonitorStalePanel' })
+        expect(panel.exists()).toBe(true)
+        const kpis = panel.props('kpis') as Array<{ key: string, value: string, note: string }>
+        const netConnKpi = kpis.find(item => item.key === 'net_conn')
+        expect(netConnKpi?.value).toBe('未采集')
+        expect(netConnKpi?.note).toContain('旧版 Agent 未上报或采集不可用')
+        const rows = panel.props('rows') as Array<{ key: string, value: string }>
+        expect(rows.find(item => item.key === 'net_conn')?.value).toBe('未采集')
     })
 })
 

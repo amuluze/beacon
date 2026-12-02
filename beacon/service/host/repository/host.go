@@ -3,6 +3,7 @@ package repository
 
 import (
 	"context"
+	"errors"
 	"sort"
 	"time"
 
@@ -274,7 +275,30 @@ func (h *HostRepo) NetConnUsage(ctx context.Context, args rpcSchema.NetConnUsage
 			CloseWait:   item.CloseWait,
 		})
 	}
-	return rpcSchema.NetConnUsageReply{Points: points}, nil
+	reply := rpcSchema.NetConnUsageReply{Points: points}
+	// 查询窗口之外的最新样本用于过期态展示：Agent 停止上报后窗口会变空，
+	// 但过期面板仍应显示最后一次连接数快照和它的新鲜度。
+	latestDB, err := h.agentDB(ctx)
+	if err != nil {
+		return reply, err
+	}
+	var latest model.MonitorNetConn
+	if err := latestDB.Model(&model.MonitorNetConn{}).Order("timestamp desc").Take(&latest).Error; err != nil {
+		if errors.Is(err, gorm.ErrRecordNotFound) {
+			return reply, nil
+		}
+		return reply, err
+	}
+	reply.Latest = &rpcSchema.NetConnPoint{
+		Timestamp:   latest.Timestamp.Unix(),
+		Total:       latest.Total,
+		Established: latest.Established,
+		TimeWait:    latest.TimeWait,
+		Listen:      latest.Listen,
+		CloseWait:   latest.CloseWait,
+	}
+	reply.Freshness = rpcSchema.ComputeFreshness(latest.Timestamp)
+	return reply, nil
 }
 
 // ── Operational commands (RPC to Agent) ──

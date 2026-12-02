@@ -165,6 +165,9 @@ type NetConnUsageArgs struct {
 }
 type NetConnUsageReply struct {
 	Points []NetConnPoint `json:"points"`
+	// Latest 是最新采样，不受查询窗口限制，供过期态保留最后值。
+	Latest    *NetConnPoint `json:"latest,omitempty"`
+	Freshness Freshness     `json:"freshness"`
 }
 
 type ContainerUsageArgs struct {
