@@ -3,6 +3,8 @@ package repository
 
 import (
 	"context"
+	"errors"
+	"sort"
 	"time"
 
 	"beacon/pkg/contextx"
@@ -28,6 +30,7 @@ type IHostRepo interface {
 	DiskInfo(context.Context, rpcSchema.DiskInfoArgs) (rpcSchema.DiskInfoReply, error)
 	DiskUsage(context.Context, rpcSchema.DiskUsageArgs) (rpcSchema.DiskUsageReply, error)
 	NetUsage(context.Context, rpcSchema.NetUsageArgs) (rpcSchema.NetUsageReply, error)
+	NetConnUsage(context.Context, rpcSchema.NetConnUsageArgs) (rpcSchema.NetConnUsageReply, error)
 
 	FilesSearch(context.Context, rpcSchema.FilesSearchArgs) (rpcSchema.FilesSearchReply, error)
 	FileDownload(context.Context, rpcSchema.FileDownloadArgs) (rpcSchema.FileDownloadReply, error)
@@ -197,15 +200,29 @@ func (h *HostRepo) DiskUsage(ctx context.Context, args rpcSchema.DiskUsageArgs) 
 		Order("timestamp asc").Find(&results).Error; err != nil {
 		return rpcSchema.DiskUsageReply{}, err
 	}
-	list := make(map[string][]rpcSchema.DiskIO)
+	ioList := make(map[string][]rpcSchema.DiskIO)
+	spaceList := make(map[string][]rpcSchema.Usage)
 	for _, item := range results {
-		list[item.Device] = append(list[item.Device], rpcSchema.DiskIO{
+		ioList[item.Device] = append(ioList[item.Device], rpcSchema.DiskIO{
 			Timestamp: item.Timestamp.Unix(), IORead: item.DiskRead, IOWrite: item.DiskWrite,
 		})
+		spaceList[item.Device] = append(spaceList[item.Device], rpcSchema.Usage{
+			Timestamp: item.Timestamp.Unix(), Value: item.DiskPercent,
+		})
 	}
+	// 设备顺序固定按名称升序，避免 map 遍历随机导致图例与序列色在每次刷新间跳动。
+	devices := make([]string, 0, len(ioList))
+	for device := range ioList {
+		devices = append(devices, device)
+	}
+	sort.Strings(devices)
 	var data []rpcSchema.DiskUsage
-	for device, l := range list {
-		data = append(data, rpcSchema.DiskUsage{Device: device, Data: l})
+	for _, device := range devices {
+		data = append(data, rpcSchema.DiskUsage{
+			Device: device,
+			Data:   ioList[device],
+			Space:  spaceList[device],
+		})
 	}
 	return rpcSchema.DiskUsageReply{Usage: data}, nil
 }
@@ -227,15 +244,70 @@ func (h *HostRepo) NetUsage(ctx context.Context, args rpcSchema.NetUsageArgs) (r
 			Timestamp: item.Timestamp.Unix(), BytesSent: item.NetSend, BytesRecv: item.NetRecv,
 		})
 	}
+	// 设备顺序固定按名称升序，避免 map 遍历随机导致网络卡图例与序列色跳动。
+	ethernets := make([]string, 0, len(list))
+	for eth := range list {
+		ethernets = append(ethernets, eth)
+	}
+	sort.Strings(ethernets)
 	var data []rpcSchema.NetUsage
-	for eth, l := range list {
-		data = append(data, rpcSchema.NetUsage{Ethernet: eth, Data: l})
+	for _, eth := range ethernets {
+		data = append(data, rpcSchema.NetUsage{Ethernet: eth, Data: list[eth]})
 	}
 	return rpcSchema.NetUsageReply{Usage: data}, nil
 }
 
-// ── Operational commands (RPC to Agent) ──
+// NetConnUsage 返回指定时间窗内的 TCP 连接数序列。
+// 连接数按主机统计，因此没有 ethernet 维度，直接按时间升序返回点列。
+func (h *HostRepo) NetConnUsage(ctx context.Context, args rpcSchema.NetConnUsageArgs) (rpcSchema.NetConnUsageReply, error) {
+	var results []model.MonitorNetConn
+	db, err := h.agentDB(ctx)
+	if err != nil {
+		return rpcSchema.NetConnUsageReply{}, err
+	}
+	if err := db.Model(&model.MonitorNetConn{}).
+		Where("timestamp >= ? AND timestamp <= ?", time.Unix(args.StartTime, 0), time.Unix(args.EndTime, 0)).
+		Order("timestamp asc").Find(&results).Error; err != nil {
+		return rpcSchema.NetConnUsageReply{}, err
+	}
+	points := make([]rpcSchema.NetConnPoint, 0, len(results))
+	for _, item := range results {
+		points = append(points, rpcSchema.NetConnPoint{
+			Timestamp:   item.Timestamp.Unix(),
+			Total:       item.Total,
+			Established: item.Established,
+			TimeWait:    item.TimeWait,
+			Listen:      item.Listen,
+			CloseWait:   item.CloseWait,
+		})
+	}
+	reply := rpcSchema.NetConnUsageReply{Points: points}
+	// 查询窗口之外的最新样本用于过期态展示：Agent 停止上报后窗口会变空，
+	// 但过期面板仍应显示最后一次连接数快照和它的新鲜度。
+	latestDB, err := h.agentDB(ctx)
+	if err != nil {
+		return reply, err
+	}
+	var latest model.MonitorNetConn
+	if err := latestDB.Model(&model.MonitorNetConn{}).Order("timestamp desc").Take(&latest).Error; err != nil {
+		if errors.Is(err, gorm.ErrRecordNotFound) {
+			return reply, nil
+		}
+		return reply, err
+	}
+	reply.Latest = &rpcSchema.NetConnPoint{
+		Timestamp:   latest.Timestamp.Unix(),
+		Total:       latest.Total,
+		Established: latest.Established,
+		TimeWait:    latest.TimeWait,
+		Listen:      latest.Listen,
+		CloseWait:   latest.CloseWait,
+	}
+	reply.Freshness = rpcSchema.ComputeFreshness(latest.Timestamp)
+	return reply, nil
+}
 
+// ── Operational commands (RPC to Agent) ──
 func (h *HostRepo) FilesSearch(ctx context.Context, args rpcSchema.FilesSearchArgs) (rpcSchema.FilesSearchReply, error) {
 	var reply rpcSchema.FilesSearchReply
 	err := h.RPCClient.Call(ctx, "FilesSearch", args, &reply)

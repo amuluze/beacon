@@ -238,7 +238,7 @@ class DocumentationGateTest < Minitest::Test
   end
 
   def test_rejects_route_index_count_drift
-    change('.docs/api/routes.md') { |s| s.sub('77 条业务路由', '79 条业务路由') }
+    change('.docs/api/routes.md') { |s| s.sub('78 条业务路由', '80 条业务路由') }
     assert_includes reject!('ruby', 'scripts/doc-contract-check.rb'), 'Route index count mismatch'
   end
 

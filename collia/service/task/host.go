@@ -4,6 +4,7 @@ package task
 import (
 	"errors"
 	"fmt"
+	"log/slog"
 
 	"collia/pkg/psutil"
 )
@@ -111,6 +112,31 @@ func (a *Task) NetTask() ([]*NetReport, error) {
 		return reports, fmt.Errorf("network io: %w", err)
 	}
 	return reports, nil
+}
+
+// collectTCPConnections 是连接数采集的间接层，仅用于测试替换；
+// 生产路径始终指向 psutil.GetTCPConnections。
+var collectTCPConnections = psutil.GetTCPConnections
+
+// NetConnTask 采集本机 TCP 连接数并按状态分类。
+//
+// 连接数采集失败时返回 nil 且不返回错误：连接数只是辅助指标，不应因为它
+// 拖垮整批监控数据，但也不能退化成零值快照上报——零值带的是真实时间戳，
+// 会让趋势线掉到 0 再弹回，看起来像「连接数归零」。返回 nil 后上层组装
+// 时跳过 NetConn，服务端按零值时间戳丢弃该条，趋势里不会出现假点。
+func (a *Task) NetConnTask() *NetConnReport {
+	stat, err := collectTCPConnections()
+	if err != nil {
+		slog.Warn("collect tcp connections failed, skip this sample", "err", err)
+		return nil
+	}
+	return &NetConnReport{
+		Total:       stat.Total,
+		Established: stat.Established,
+		TimeWait:    stat.TimeWait,
+		Listen:      stat.Listen,
+		CloseWait:   stat.CloseWait,
+	}
 }
 
 // safeInterval returns the configured interval as uint64, defaulting to 1

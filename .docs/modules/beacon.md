@@ -181,7 +181,7 @@
 - 反向 gRPC tunnel server 启用 keepalive（`MaxConnectionAge` 30 分钟、`MaxConnectionIdle` 5 分钟），周期性回收超龄与僵尸 Agent 连接；Agent 端已有重连循环，周期性重连无副作用。
 - 控制通道监听在数据处理器挂载之后启动：`NewInjector` 先 `SetDataHandler` 再 `tun.Start`（`beacon/service/injector.go`），消除「连接已接受但监控 Store 未就绪」的启动窗口静默丢批。
 - SQLite 启用 `auto_vacuum=INCREMENTAL` 与 `synchronous=NORMAL`；清理任务每小时执行 `wal_checkpoint(PASSIVE)` 与 `incremental_vacuum` 增量回收已删除页面，避免 WAL 与主库文件只增不减导致 RSS 随 mmap 缓慢上涨。非 SQLite 后端跳过该 PRAGMA 路径。
-- 清理任务除 5 张时序表（CPU/内存/磁盘/网络/容器）外，还删除已关闭（`ended_at` 非空）且超过保留期的 `s_session` 记录，保留活跃与异常会话供排查。
+- 清理任务除 6 张时序表（CPU/内存/磁盘/网络/网络连接数/容器）外，还删除已关闭（`ended_at` 非空）且超过保留期的 `s_session` 记录，保留活跃与异常会话供排查。
 - Collia 自动更新的 `failedAt` 冷却表在每次 Agent 注册（`Schedule`）时清理超过 24 小时的过期条目，避免长期离线 Agent 的 entry 在内存 map 中永久累积。
 - 镜像删除先通过反向 tunnel 调用目标 Agent；Agent 返回成功后，Server 按 Agent ID 与镜像 ID 失效 `m_image` 缓存，使同一请求后的镜像列表刷新立即反映删除结果。RPC 失败时保留缓存。
 - 容器删除直接调用 Docker Engine 删除运行时容器：Agent 不维护本地容器记录（IC007），运行时删除失败返回错误，删除成功后容器从下一次上报批次消失；创建重名由 Agent 侧 errdefs 冲突判定归一为 `container <name> already exists`。

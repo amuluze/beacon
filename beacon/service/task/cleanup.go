@@ -58,6 +58,7 @@ func (t *CleanupTask) Run(ctx context.Context) error {
 		&model.MonitorMemory{},
 		&model.MonitorDisk{},
 		&model.MonitorNet{},
+		&model.MonitorNetConn{},
 		&model.MonitorContainer{},
 	}
 
@@ -117,6 +118,8 @@ func modelName(m interface{}) string {
 	case *model.MonitorDisk:
 		return v.TableName()
 	case *model.MonitorNet:
+		return v.TableName()
+	case *model.MonitorNetConn:
 		return v.TableName()
 	case *model.MonitorContainer:
 		return v.TableName()

@@ -79,6 +79,21 @@ type MonitorNet struct {
 
 func (MonitorNet) TableName() string { return "m_net" }
 
+// MonitorNetConn 是本机 TCP 连接数的时序记录。
+// 连接数按主机统计而非按网卡统计，故独立成表，不挂在 m_net 的 ethernet 维度上。
+type MonitorNetConn struct {
+	gorm.Model
+	AgentID     string    `gorm:"index;index:idx_m_net_conn_agent_time,priority:1"`
+	Timestamp   time.Time `gorm:"index:idx_m_net_conn_agent_time,priority:2"`
+	Total       int
+	Established int
+	TimeWait    int
+	Listen      int
+	CloseWait   int
+}
+
+func (MonitorNetConn) TableName() string { return "m_net_conn" }
+
 // ── Docker ──
 
 type MonitorDocker struct {

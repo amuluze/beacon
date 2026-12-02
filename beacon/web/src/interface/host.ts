@@ -44,6 +44,8 @@ export interface DiskIO {
 export interface DiskUsage {
     device: string
     data: DiskIO[]
+    /** 容量占用百分比序列（0–100），与 CPU/内存趋势的 Usage 同构 */
+    space: Usage[]
 }
 
 export interface DiskUsageResult {
@@ -63,6 +65,23 @@ export interface NetUsage {
 
 export interface NetUsageResult {
     usage: NetUsage[]
+}
+
+/** 某一时刻的 TCP 连接数快照（按状态分类） */
+export interface NetConnPoint {
+    timestamp: number
+    total: number
+    established: number
+    time_wait: number
+    listen: number
+    close_wait: number
+}
+
+export interface NetConnUsageResult {
+    points: NetConnPoint[]
+    /** 最新采样，不受查询窗口限制；旧版 Agent 未上报时为空 */
+    latest?: NetConnPoint | null
+    freshness?: Freshness
 }
 
 export interface CPUInfo {

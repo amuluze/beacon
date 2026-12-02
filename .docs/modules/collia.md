@@ -4,7 +4,7 @@
 
 `collia` 是 Beacon Server-Agent 架构中的 **Agent 端**，承担以下职责：
 
-- 主机与容器指标采集：CPU、内存、磁盘、网络使用率与趋势（基于 `shirou/gopsutil/v3`）。
+- 主机与容器指标采集：CPU、内存、磁盘、网络使用率与趋势，以及 TCP 连接数（按 ESTABLISHED / TIME_WAIT / LISTEN / CLOSE_WAIT 分类，基于 `shirou/gopsutil/v3`）。
 - 本机 Docker 操作执行：依赖 `common/docker`（`github.com/amuluze/docker`），由 Server 通过反向 gRPC tunnel 调用。
 - 反向 gRPC tunnel 的 Agent 端：启动后主动连接 Beacon Server 的本机 Unix Socket，按 `agent_id` 接收 Server 的反向调用；控制面不使用 mTLS，注册仍校验 JoinToken。
 - 监控数据上报：优先经控制连接的数据流推送批次；HTTP `POST /api/v1/host/report` 保留为兼容回退（`task.report.url`）。
@@ -36,7 +36,7 @@
 - 模块路径：`collia`
 - Go 版本：`1.25.0`
 - Go 源码文件：28
-- Go 测试文件：17
+- Go 测试文件：18
 - 包名：`main`, `psutil`, `report`, `rpc`, `service`, `task`, `utils`
 - 推断角色：monitoring agent module — 主机与 Docker 指标采集、反向 gRPC tunnel 客户端、周期上报到 beacon Server
 
@@ -91,6 +91,7 @@
 - 容器清单使用 Docker `All: true` 语义，`created`、`exited` 等非运行状态仍会进入上报；仅 `running` 容器读取实时 CPU/内存 stats，其他状态使用可 JSON 序列化的零值指标，避免单个容器阻断整批报告。
 - 定时上报在主机与 Docker 指标全部采集完成后确定批次时间戳，使上报时间接近真实可发送时刻；HTTP client 只通过 `X-Install-Token` 发送共享 Token，不把凭据放入 query。
 - CPU 批次同时上报百分比与逻辑核数（`psutil.GetCPUCount()` → `cpu.Counts(true)`，字段 `cpu_count`）；核数采集失败只丢弃该字段（记 0），不影响百分比上报。
+- TCP 连接数采集失败（`psutil.GetTCPConnections` 返回错误）时 `NetConnTask` 返回 `nil`，该批次跳过 `net_conn` 字段而非上报零值快照——零值带真实时间戳，会让服务端趋势出现「归零后弹回」的假跌。读到空连接列表属于有效采样（全 0 计数照常上报），两者由 `err` 区分。
 - 采集在途限制为单槽（`TimedTask.tryExecute`）：上一轮未完成时新 tick 非阻塞丢弃，不叠加 goroutine 与 Docker API 压力（`collia/service/task.go`）。
 - 控制通道目标仅支持 `unix://`（单机部署）：`validateTransportSecurity` 拒绝任何非 Unix Socket 目标，装配层以 insecure 凭据直连本机 socket 并记录日志；JoinToken 校验保留（`collia/service/transport_security.go`、`collia/service/rpc.go`）。
 - 升级验签 fail-closed（`collia/service/rpc/lifecycle.go`）：`control.upgrade_public_key` 固定后缺签或错签即拒绝替换并保留旧二进制；未固定公钥但收到签名同样拒绝；仅双方都未启用签名链路时按 SHA-256 兼容放行。公钥支持集合（`control.upgrade_public_keys`）形成轮换重叠窗口：任一公钥匹配即放行，非法编码或长度导致启动失败。

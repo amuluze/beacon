@@ -55,6 +55,17 @@ type NetReport struct {
 	NetSend   float64   `json:"net_send"`
 }
 
+// NetConnReport 是本机 TCP 连接数快照。
+// 连接按主机统计而非按网卡统计，因此不复用 NetReport 的 ethernet 维度。
+type NetConnReport struct {
+	Timestamp   time.Time `json:"timestamp"`
+	Total       int       `json:"total"`
+	Established int       `json:"established"`
+	TimeWait    int       `json:"time_wait"`
+	Listen      int       `json:"listen"`
+	CloseWait   int       `json:"close_wait"`
+}
+
 // ── Docker report ──
 
 type DockerReport struct {
@@ -127,6 +138,7 @@ type MonitorReportArgs struct {
 	Memory     MemoryReport      `json:"memory"`
 	Disks      []DiskReport      `json:"disks"`
 	Nets       []NetReport       `json:"nets"`
+	NetConn    NetConnReport     `json:"net_conn"`
 	Docker     DockerReport      `json:"docker"`
 	Containers []ContainerReport `json:"containers"`
 	Images     []ImageReport     `json:"images"`

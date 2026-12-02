@@ -17,6 +17,7 @@ import type {
     MemInfo,
     MemTrending,
     MemTrendingArgs,
+    NetConnUsageResult,
     NetTrendingArgs,
     NetUsageResult,
 } from '@/interface/host.ts'
@@ -49,6 +50,10 @@ export async function queryDiskUsage(param: DiskTrendingArgs) {
 
 export async function queryNetworkUsage(param: NetTrendingArgs) {
     return request.get<NetUsageResult>('/api/v1/host/net_trending', param)
+}
+
+export async function queryNetConnUsage(param: NetTrendingArgs) {
+    return request.get<NetConnUsageResult>('/api/v1/host/net_conn_trending', param)
 }
 
 export async function getInstallToken() {

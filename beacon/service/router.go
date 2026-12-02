@@ -345,6 +345,7 @@ func (a *Router) registerHostRoutes(v1 fiber.Router) {
 	g.Get("/mem_trending", a.hostAPI.MemUsage).Name("获取内存使用率")
 	g.Get("/disk_trending", a.hostAPI.DiskUsage).Name("获取磁盘使用率")
 	g.Get("/net_trending", a.hostAPI.NetUsage).Name("获取网络使用率")
+	g.Get("/net_conn_trending", a.hostAPI.NetConnUsage).Name("获取网络连接数")
 	g.Get("/file_search", a.hostAPI.FilesSearch).Name("文件搜索")
 	g.Post("/file_download", a.hostAPI.FileDownload).Name("文件下载")
 	g.Post("/file_delete", a.hostAPI.FileDelete).Name("删除文件")

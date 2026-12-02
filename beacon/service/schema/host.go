@@ -88,6 +88,8 @@ type DiskInfo struct {
 type DiskUsage struct {
 	Device string   `json:"device"`
 	Data   []DiskIO `json:"data"`
+	// Space 是容量占用百分比序列，与 CPU / 内存趋势的 Usage 同构，取值 0–100。
+	Space []Usage `json:"space"`
 }
 
 type NetUsage struct {
@@ -116,6 +118,28 @@ type NetworkUsageArgs struct {
 
 type NetworkUsageReply struct {
 	Usage []NetUsage `json:"usage"`
+}
+
+// NetConnPoint 是某一时刻的 TCP 连接数快照（按状态分类）。
+type NetConnPoint struct {
+	Timestamp   int64 `json:"timestamp"`
+	Total       int   `json:"total"`
+	Established int   `json:"established"`
+	TimeWait    int   `json:"time_wait"`
+	Listen      int   `json:"listen"`
+	CloseWait   int   `json:"close_wait"`
+}
+
+type NetConnUsageArgs struct {
+	StartTime int64 `query:"start_time"`
+	EndTime   int64 `query:"end_time"`
+}
+
+type NetConnUsageReply struct {
+	Points []NetConnPoint `json:"points"`
+	// Latest 是最新采样，不受查询窗口限制，供过期态保留最后值。
+	Latest    *NetConnPoint `json:"latest,omitempty"`
+	Freshness Freshness     `json:"freshness"`
 }
 
 type FilesSearchArgs struct {
