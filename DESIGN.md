@@ -265,7 +265,7 @@ Beacon 是 **Server-Agent 架构**的主机与 Docker 容器监控平台，由 S
 
 **图例与序列对应**：图例项与折线一一对应（图例名 = 序列名、图例色 = 序列色），序列色一律从 `chart-1`–`chart-6` token 解析、不写死色值；多磁盘 / 多网卡时序列名补设备标识（如 `disk0 读`），单设备时用「读 / 写」「接收 / 发送」。图例文字色取 `foreground-secondary`，暗色主题下同样可读。
 
-**指标值口径**：指标值按「当前值 + 上下文」成文（CPU `当前 X% · N 核`、内存 `used / total · percent`、磁盘 `读 r / 写 w · 最高 p%`、网络 `接收 r · 发送 w`）。CPU 核数由 collia 采集（`cpu.Counts`）随批次上报，落库 `m_cpu.cpu_count`，`GET /api/v1/host/cpu_info` 以 `cores` 返回；核数缺失（历史数据或采集失败）时只渲染 `当前 X%`，不补占位。
+**指标值口径**：指标值按「当前值 + 上下文」成文（CPU `当前 X% · N 核`、内存 `used / total · percent`、磁盘 `读 r / 写 w`、网络 `接收 r · 发送 w`、容量 `used / total · 最高 X%`、连接数 `总数 X · ESTABLISHED Y`）。CPU 核数由 collia 采集（`cpu.Counts`）随批次上报，落库 `m_cpu.cpu_count`，`GET /api/v1/host/cpu_info` 以 `cores` 返回；核数缺失（历史数据或采集失败）时只渲染 `当前 X%`，不补占位。
 
 ### 7.2 容器监控（2 张图卡）
 
@@ -293,7 +293,7 @@ Agent 上报中断后的**独立态**，不是错误态：趋势图让位给「�
 
 - **判定与取值**：用各指标响应里的 `freshness`（`collected_at` / `age_seconds` / `stale`）判定——CPU、内存、磁盘任一 `stale` 即进入过期态；「最后一次采样」取各指标 `collected_at` 的最大值，中断时长按 `now - collected_at` 实时计算（<60 秒按秒、<60 分钟按分钟、更长按「N 小时 M 分钟」）。
 - 顶部警示条：`accent-warning-soft` 底 + `accent-warning` 文案「Agent 上报已中断 12 分钟」+ `·` + 「最后一次采样 2026-09-14 10:24:08」+ muted「数据恢复后自动续传，无需手动刷新」。
-- KPI 卡（5 张，`surface-card` + `border-subtle` + `radius-md` + 内边距 24）：标题（13/600）+「数据过期」徽标（`accent-warning` + `accent-warning-soft` + `radius-xs`）+ 右对齐「最后采样 10:24:08」→ 2xl 大数字 → 11px muted 脚注。五张卡用 `repeat(auto-fit, minmax(180px, 1fr))` 排布——KPI 数量随采集面增加，固定列数会让最后一张单独换行并留白。脚注按卡成文：CPU「N 核 · 最近一次采样来自 HH:mm:ss」、内存「used / total · 采样停在上报中断前」、磁盘「占用最高那块设备名 · 数据过期期间不再判断告警阈值」、网络「eth · 收/发采样均停在上报中断前」、TCP 连接数「ESTABLISHED · TIME_WAIT 分状态」。磁盘卡的大数字取**所有磁盘中的最高占用百分比**，脚注设备名必须与这个最高值同源，不得回落为列表首块。
+- KPI 卡（5 张，`surface-card` + `border-subtle` + `radius-md` + 内边距 24）：标题（13/600）+「数据过期」徽标（`accent-warning` + `accent-warning-soft` + `radius-xs`）+ 右对齐「最后采样 10:24:08」→ 2xl 大数字 → 11px muted 脚注。五张卡用 `repeat(auto-fit, minmax(min(180px, 100%), 1fr))` 排布——KPI 数量随采集面增加，固定列数会让最后一张单独换行并留白；auto-fit 在窄于 180px 时不会横向溢出。脚注按卡成文：CPU「N 核 · 最近一次采样来自 HH:mm:ss」、内存「used / total · 采样停在上报中断前」、磁盘「占用最高那块设备名 · 数据过期期间不再判断告警阈值」、网络「eth · 收/发采样均停在上报中断前」、TCP 连接数「ESTABLISHED · TIME_WAIT 分状态」。磁盘卡的大数字取**所有磁盘中的最高占用百分比**，脚注设备名必须与这个最高值同源，不得回落为列表首块。
 - 「采样明细」表（列：指标 / 最后采样值 150 / 过期时长 120 / 状态 180；表头 `surface-secondary`，行 10/16 + 底部 `border-subtle`）：只列平台真实采集的 **8 项**指标——CPU 使用率、内存使用率、磁盘 IO、网络流量、TCP 连接数（总数 + ESTABLISHED）、容器 CPU 使用率（各容器最后采样的平均值）、容器内存使用率（各容器合计）、磁盘使用率；**不列未采集的主机负载**。过期时长用 `accent-warning`，状态固定「等待 Agent 续传」。
 - **过期期间不判断告警阈值**，恢复上报后趋势线自动续传（正常态下六张图卡的 `数据过期` 标签也按同一 `freshness` 显示）。
 

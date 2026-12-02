@@ -134,11 +134,19 @@ func GetDiskInfo(devices map[string]struct{}) (map[string]DiskInfo, error) {
 func GetTCPConnections() (TCPConnStat, error) {
 	ctx := context.WithValue(context.Background(), common.EnvKey, common.EnvMap{})
 
-	var stat TCPConnStat
-	list, err := net.ConnectionsWithContext(ctx, "tcp")
+	// 只需要状态计数，不读取 UID；避免 gopsutil 为每条连接额外扫描 /proc/<pid>/status。
+	// 注意：gopsutil 仍需遍历进程 fd 做 socket-inode 映射，超大进程/连接规模下应关注耗时。
+	list, err := net.ConnectionsWithoutUidsWithContext(ctx, "tcp")
 	if err != nil {
-		return stat, err
+		return TCPConnStat{}, err
 	}
+	return aggregateTCPConnections(list), nil
+}
+
+// aggregateTCPConnections 把 gopsutil 的连接列表聚合为按状态计数。
+// 独立成纯函数，便于用固定状态列表覆盖状态映射逻辑。
+func aggregateTCPConnections(list []net.ConnectionStat) TCPConnStat {
+	var stat TCPConnStat
 	stat.Total = len(list)
 	// gopsutil 的状态字符串为全大写常量（ESTABLISHED / TIME_WAIT / …），
 	// 各平台实现统一，直接比较即可。
@@ -154,7 +162,7 @@ func GetTCPConnections() (TCPConnStat, error) {
 			stat.CloseWait++
 		}
 	}
-	return stat, nil
+	return stat
 }
 
 func GetDiskIO(devices map[string]struct{}) (map[string]DiskIO, error) {
