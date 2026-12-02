@@ -11,7 +11,7 @@ import MonitorStalePanel from '@/components/Agent/MonitorStalePanel.vue'
 import type { StaleDetailRow, StaleKpi } from '@/components/Agent/MonitorStalePanel.vue'
 import AgentSelect from '@/layout/navbar/AgentSelect.vue'
 import { cpuTrendingOption, diskSpaceTrendingOption, diskTrendingOption, formatBytesPerSecond, memTrendingOption, netConnTrendingOption, netTrendingOption } from '@/config/echarts.ts'
-import { convertBytesToReadable } from '@/utils/convert.ts'
+import { convertBytesToReadable, formatBytesCompact } from '@/utils/convert.ts'
 import { dayjs } from 'element-plus'
 import { cloneDeep, set } from 'lodash-es'
 import { useAgentSelection } from '@/hooks/useAgentSelection'
@@ -162,12 +162,15 @@ async function renderMem(param: MonitorTimeRange, refreshID: number) {
 }
 
 // Disk
-const diskInfo = ref<{ device: string, total: string, used: string, percent: string, stale?: boolean, timestamp?: number }[]>([])
+const diskInfo = ref<{ device: string, stale?: boolean, timestamp?: number }[]>([])
 const diskIo = ref({ read: '-', write: '-' })
 const diskFreshness = ref<Freshness>({ collected_at: 0, age_seconds: 0, stale: false, degraded: false })
 const diskStale = computed(() => diskInfo.value.some(item => item.stale) || diskFreshness.value.stale)
 // 每块磁盘的最新占用百分比，图卡指标行与过期态都读这一份。
 const diskSpaceLatest = ref<{ device: string, percent: number }[]>([])
+// 每块磁盘的实际用量（字节），供指标行与 tooltip 成「多少 G / 多少 M」；
+// 百分比序列本身跨盘可比，绝对用量来自同一批 disk_info 样本。
+const diskSpaceBytes = ref<Record<string, { used: number, total: number }>>({})
 // 容量序列的最后采样时刻，供 disk_info 缺失时兜底标签时间。
 const diskSpaceLatestAt = ref(0)
 const diskTimestamp = computed(() => diskInfo.value.find(item => item.stale)?.timestamp || diskInfo.value[0]?.timestamp || diskSpaceLatestAt.value || 0)
@@ -180,12 +183,13 @@ async function renderDiskInfo(refreshID: number) {
     return
   diskInfo.value = (data.info || []).map((item: any) => ({
     device: item.device,
-    total: convertBytesToReadable(item.total),
-    used: convertBytesToReadable(item.used),
-    percent: `${item.percent.toFixed(1)}%`,
     stale: Boolean(item.stale),
     timestamp: item.timestamp,
   }))
+  // 字节值单独留存：指标行与 tooltip 要「多少 G / 多少 M」，items 只用于过期态判定与时间兜底。
+  diskSpaceBytes.value = Object.fromEntries(
+    (data.info || []).map((item: any) => [item.device, { used: Number(item.used) || 0, total: Number(item.total) || 0 }]),
+  )
   if (data.freshness)
     diskFreshness.value = data.freshness
 }
@@ -240,6 +244,17 @@ async function renderDisk(param: MonitorTimeRange, refreshID: number) {
   set(diskSpaceOption, 'legend.data', devices)
   set(diskSpaceOption, 'legend.textStyle.color', resolveChartLegendTextColor())
   set(diskSpaceOption, 'series', generateDiskSpaceSeriesData(data.usage))
+  // 容量 tooltip 在百分比后补绝对用量（如 `45.1 GB / 66.0 GB`），
+  // 读的是 disk_info 同一批样本：百分比回答「占了多少比例」，字节数回答「还剩几个 G」。
+  set(diskSpaceOption, 'tooltip.formatter', (params: any) => {
+    const items = Array.isArray(params) ? params : [params]
+    return items.map((item: any) => {
+      const percent = Number(Array.isArray(item.value) ? item.value[1] : item.value)
+      const bytes = diskSpaceBytes.value[item.seriesName]
+      const usage = bytes ? ` · ${formatBytesCompact(bytes.used)} / ${formatBytesCompact(bytes.total)}` : ''
+      return `${item.seriesName}: ${percent.toFixed(1)}%${usage}`
+    }).join('<br/>')
+  })
   diskSpaceLatest.value = data.usage.map((item: DiskUsage) => {
     const points = item.space || []
     return { device: item.device, percent: points[points.length - 1]?.value ?? 0 }
@@ -346,11 +361,32 @@ const diskPeakDevice = computed(() => {
   const peak = diskSpaceLatest.value.reduce((acc, item) => item.percent > acc.percent ? item : acc)
   return peak.device
 })
-// 容量卡指标行给出「最高占用」与磁盘块数；占用最高的一块用 warning 语义色，跨线风险由它提示。
+// 全部磁盘的已用 / 总容量合计，成「多少 G / 多少 M」的绝对值。
+// 只有每块上报设备都拿到字节数才合计：缺一块就只加一部分会把总量算小，
+// 此时宁可退回百分比口径，也不给出一个偏小的绝对值。
+const diskSpaceTotalBytes = computed(() => {
+  const devices = diskSpaceLatest.value.map(item => item.device)
+  if (!devices.length)
+    return null
+  const covered = devices.every(device => diskSpaceBytes.value[device])
+  if (!covered)
+    return null
+  const sum = devices.reduce((acc, device) => {
+    const bytes = diskSpaceBytes.value[device]
+    return { used: acc.used + bytes.used, total: acc.total + bytes.total }
+  }, { used: 0, total: 0 })
+  return sum.total > 0 ? sum : null
+})
+// 容量卡指标行改成「已用 / 总容量 + 最高占用」，与内存卡 `used / total · percent` 同构：
+// 绝对值回答「还剩多少 G」，百分比回答「占了多少比例」，两个问题都要答。
+// 字节数来自 disk_info 同一批样本；容量缺失时退回「最高 X% · N 块磁盘」，不编造绝对值。
 const diskSpaceMetric = computed(() => {
   if (!diskSpaceLatest.value.length)
     return '-'
-  return `最高 ${diskMaxPercent.value} · ${diskSpaceLatest.value.length} 块磁盘`
+  const bytes = diskSpaceTotalBytes.value
+  if (!bytes)
+    return `最高 ${diskMaxPercent.value} · ${diskSpaceLatest.value.length} 块磁盘`
+  return `${formatBytesCompact(bytes.used)} / ${formatBytesCompact(bytes.total)} · ${diskMaxPercent.value}`
 })
 const diskMetric = computed(() => `读 ${diskIo.value.read} / 写 ${diskIo.value.write}`)
 const netMetric = computed(() => `接收 ${netInfo.value[0]?.read ?? '-'} · 发送 ${netInfo.value[0]?.write ?? '-'}`)
@@ -605,8 +641,9 @@ onUnmounted(() => {
                 </div>
             </div>
             <div class="am-chart-row">
-                <!-- §7.1 磁盘容量卡独占整行：容量是「是否要扩容」的判据，比 IO 更值得横向展开看趋势。 -->
-                <div class="am-chart-card am-chart-card--full">
+                <!-- §7.1 磁盘容量卡与网络连接数卡同占第 3 行：两张卡都是「看趋势是否越界」的判据，
+                     半宽足够表达斜率，合并成一行后与上方两张卡的行宽节奏一致，不留空白。 -->
+                <div class="am-chart-card">
                     <div class="am-chart-card-header">
                         <span class="am-chart-card-icon am-chart-card-icon--warning">
                             <IconDatabase />
@@ -621,10 +658,7 @@ onUnmounted(() => {
                         <echarts :option="diskSpaceOption" />
                     </div>
                 </div>
-            </div>
-            <div class="am-chart-row">
-                <!-- §7.1 连接数卡独占整行：与磁盘容量卡同样需要长横轴，且单独占半宽会在第 4 行留白。 -->
-                <div class="am-chart-card am-chart-card--full">
+                <div class="am-chart-card">
                     <div class="am-chart-card-header">
                         <span class="am-chart-card-icon am-chart-card-icon--network">
                             <IconCable />
@@ -660,11 +694,5 @@ onUnmounted(() => {
 
 .accent-chart-3 {
   color: var(--am-chart-3);
-}
-
-// §7.1 磁盘容量卡横跨两列：容量趋势需要更长的横轴才看得清增长。
-// .am-chart-row 是 2 列 grid，这里让卡片占满整行。
-.am-chart-card--full {
-  grid-column: 1 / -1;
 }
 </style>

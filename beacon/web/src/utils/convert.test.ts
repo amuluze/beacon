@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { convertBytesToReadable } from '@/utils/convert'
+import { convertBytesToReadable, formatBytesCompact } from '@/utils/convert'
 
 describe('convertBytesToReadable', () => {
     it('returns bytes for small values', () => {
@@ -27,5 +27,27 @@ describe('convertBytesToReadable', () => {
     it('stops at TB for very large values', () => {
         const result = convertBytesToReadable(1099511627776 * 1024)
         expect(result).toContain('TB')
+    })
+})
+
+describe('formatBytesCompact', () => {
+    it('keeps integer precision below MB so the metric line stays short', () => {
+        expect(formatBytesCompact(0)).toBe('0 B')
+        expect(formatBytesCompact(512)).toBe('512 B')
+        expect(formatBytesCompact(1024)).toBe('1 KB')
+        expect(formatBytesCompact(1536)).toBe('2 KB')
+    })
+
+    it('uses one decimal from MB upwards', () => {
+        expect(formatBytesCompact(1048576)).toBe('1.0 MB')
+        expect(formatBytesCompact(1073741824)).toBe('1.0 GB')
+        expect(formatBytesCompact(1073741824 * 1.5)).toBe('1.5 GB')
+        expect(formatBytesCompact(1099511627776)).toBe('1.0 TB')
+    })
+
+    it('treats non-finite or negative input as zero', () => {
+        expect(formatBytesCompact(Number.NaN)).toBe('0 B')
+        expect(formatBytesCompact(-1)).toBe('0 B')
+        expect(formatBytesCompact(Number.POSITIVE_INFINITY)).toBe('0 B')
     })
 })
