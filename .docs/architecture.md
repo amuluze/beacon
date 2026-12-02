@@ -152,7 +152,7 @@ Agent 列表中的 `online/offline` 只描述第 3 条控制链路：Server 启�
 ## 配置与入口信号
 
 - Go workspace 模块：6 个；前端包：1 个；运行时配置文件：12 个（清单见 `.docs/deployment.md`「配置说明」）。
-- `beacon` Server 业务路由：77 条 `/api/v1/*` 路由，外加 `/health`、`/ready` 探针与 2 个 WebSocket 端点（`/ws/terminal`、`/ws/:id`）；完整路由清单见 `.docs/api/routes.md`。
+- `beacon` Server 业务路由：78 条 `/api/v1/*` 路由，外加 `/health`、`/ready` 探针与 2 个 WebSocket 端点（`/ws/terminal`、`/ws/:id`）；完整路由清单见 `.docs/api/routes.md`。
 - 详细配置语义与运行方式见 `.docs/deployment.md`，本节只保留架构级计数，避免与部署文档重复。
 
 ## 验证入口

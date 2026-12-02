@@ -123,6 +123,22 @@ func (a *HostAPI) NetUsage(ctx *fiber.Ctx) error {
 	return fiberx.Success(ctx, usage)
 }
 
+func (a *HostAPI) NetConnUsage(ctx *fiber.Ctx) error {
+	c := ctx.UserContext()
+	var args schema.NetConnUsageArgs
+	if err := fiberx.ParseQuery(ctx, &args); err != nil {
+		return fiberx.Failure(ctx, errors.FromError(err))
+	}
+	if err := validatex.ValidateStruct(&args); err != nil {
+		return fiberx.Failure(ctx, errors.FromError(err))
+	}
+	usage, err := a.HostService.NetConnUsage(c, args)
+	if err != nil {
+		return fiberx.Failure(ctx, errors.FromError(err))
+	}
+	return fiberx.Success(ctx, usage)
+}
+
 func (a *HostAPI) FilesSearch(ctx *fiber.Ctx) error {
 	c := ctx.UserContext()
 	var args schema.FilesSearchArgs

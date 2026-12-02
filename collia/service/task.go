@@ -198,6 +198,18 @@ func (a *TimedTask) buildReportArgs(ts time.Time, r *task.MonitorReport) rpcSche
 		})
 	}
 
+	// NetConn：连接数按主机统计，与 Nets 的网卡维度互不影响。
+	if r.NetConn != nil {
+		args.NetConn = rpcSchema.NetConnReport{
+			Timestamp:   ts,
+			Total:       r.NetConn.Total,
+			Established: r.NetConn.Established,
+			TimeWait:    r.NetConn.TimeWait,
+			Listen:      r.NetConn.Listen,
+			CloseWait:   r.NetConn.CloseWait,
+		}
+	}
+
 	// Docker
 	if r.Docker != nil {
 		args.Docker = rpcSchema.DockerReport{

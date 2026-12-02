@@ -29,6 +29,7 @@ type IHostService interface {
 	DiskInfo(context.Context) (schema.DiskInfoReply, error)
 	DiskUsage(context.Context, schema.DiskUsageArgs) (schema.DiskUsageReply, error)
 	NetUsage(context.Context, schema.NetworkUsageArgs) (schema.NetworkUsageReply, error)
+	NetConnUsage(context.Context, schema.NetConnUsageArgs) (schema.NetConnUsageReply, error)
 
 	FilesSearch(context.Context, schema.FilesSearchArgs) (schema.FilesSearchReply, error)
 	FileCreate(context.Context, schema.FileCreateArgs) error
@@ -193,9 +194,17 @@ func (h *HostService) DiskUsage(ctx context.Context, args schema.DiskUsageArgs) 
 				IOWrite:   i.IOWrite,
 			})
 		}
+		var space []schema.Usage
+		for _, i := range item.Space {
+			space = append(space, schema.Usage{
+				Timestamp: i.Timestamp,
+				Value:     i.Value,
+			})
+		}
 		reply.Usage = append(reply.Usage, schema.DiskUsage{
 			Device: item.Device,
 			Data:   data,
+			Space:  space,
 		})
 	}
 
@@ -228,6 +237,30 @@ func (h *HostService) NetUsage(ctx context.Context, args schema.NetworkUsageArgs
 		})
 	}
 
+	return reply, nil
+}
+
+func (h *HostService) NetConnUsage(ctx context.Context, args schema.NetConnUsageArgs) (schema.NetConnUsageReply, error) {
+	var reply schema.NetConnUsageReply
+	rpcReply, err := h.HostRepo.NetConnUsage(ctx, rpcSchema.NetConnUsageArgs{
+		StartTime: args.StartTime,
+		EndTime:   args.EndTime,
+	})
+	if err != nil {
+		return reply, err
+	}
+	points := make([]schema.NetConnPoint, 0, len(rpcReply.Points))
+	for _, p := range rpcReply.Points {
+		points = append(points, schema.NetConnPoint{
+			Timestamp:   p.Timestamp,
+			Total:       p.Total,
+			Established: p.Established,
+			TimeWait:    p.TimeWait,
+			Listen:      p.Listen,
+			CloseWait:   p.CloseWait,
+		})
+	}
+	reply.Points = points
 	return reply, nil
 }
 

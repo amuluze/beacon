@@ -31,6 +31,16 @@ type NetIO struct {
 	Send uint64 `json:"send"`
 }
 
+// TCPConnStat 是本机 TCP 连接的按状态计数。
+// Total 统计全部状态（含 LISTEN 与 TIME_WAIT），其余字段只统计对应状态。
+type TCPConnStat struct {
+	Total       int `json:"total"`
+	Established int `json:"established"`
+	TimeWait    int `json:"time_wait"`
+	Listen      int `json:"listen"`
+	CloseWait   int `json:"close_wait"`
+}
+
 type DiskIO struct {
 	Read  uint64 `json:"read"`
 	Write uint64 `json:"write"`
@@ -104,6 +114,38 @@ func GetDiskInfo(devices map[string]struct{}) (map[string]DiskInfo, error) {
 		}
 	}
 	return diskMap, nil
+}
+
+// GetTCPConnections 统计本机 TCP socket 的连接数并按状态分类。
+//
+// 用 "tcp" 而非 "tcp4"/"tcp6"：kind 参数在后两者上按协议族过滤，
+// 只取 "tcp" 才能同时覆盖 IPv4 与 IPv6 的连接。
+// 某些平台（如容器内缺少 /proc 权限）会返回部分或空结果，此时不视为错误，
+// 由调用方按 0 上报，避免连接数采集失败拖垮整批监控数据。
+func GetTCPConnections() (TCPConnStat, error) {
+	ctx := context.WithValue(context.Background(), common.EnvKey, common.EnvMap{})
+
+	var stat TCPConnStat
+	list, err := net.ConnectionsWithContext(ctx, "tcp")
+	if err != nil {
+		return stat, err
+	}
+	stat.Total = len(list)
+	// gopsutil 的状态字符串为全大写常量（ESTABLISHED / TIME_WAIT / …），
+	// 各平台实现统一，直接比较即可。
+	for _, conn := range list {
+		switch conn.Status {
+		case "ESTABLISHED":
+			stat.Established++
+		case "TIME_WAIT":
+			stat.TimeWait++
+		case "LISTEN":
+			stat.Listen++
+		case "CLOSE_WAIT":
+			stat.CloseWait++
+		}
+	}
+	return stat, nil
 }
 
 func GetDiskIO(devices map[string]struct{}) (map[string]DiskIO, error) {

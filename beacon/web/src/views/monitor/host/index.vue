@@ -1,22 +1,24 @@
 <script setup lang="ts">
 import type { EChartsOption } from '@/components/Echarts/echarts.ts'
-import type { DiskIO, DiskUsage, Freshness, NetIO, NetUsage } from '@/interface/host.ts'
+import type { DiskIO, DiskUsage, Freshness, NetConnPoint, NetIO, NetUsage } from '@/interface/host.ts'
 
 import { queryContainersUsage } from '@/api/container'
-import { queryCPUInfo, queryCPUUsage, queryDiskInfo, queryDiskUsage, queryMemInfo, queryMemUsage, queryNetworkUsage } from '@/api/host'
+import { queryCPUInfo, queryCPUUsage, queryDiskInfo, queryDiskUsage, queryMemInfo, queryMemUsage, queryNetConnUsage, queryNetworkUsage } from '@/api/host'
 import AgentEmptyState from '@/components/Agent/AgentEmptyState.vue'
 import DataStaleTag from '@/components/Agent/DataStaleTag.vue'
 import MonitorContextBar from '@/components/Agent/MonitorContextBar.vue'
 import MonitorStalePanel from '@/components/Agent/MonitorStalePanel.vue'
 import type { StaleDetailRow, StaleKpi } from '@/components/Agent/MonitorStalePanel.vue'
 import AgentSelect from '@/layout/navbar/AgentSelect.vue'
-import { cpuTrendingOption, diskTrendingOption, formatBytesPerSecond, memTrendingOption, netTrendingOption } from '@/config/echarts.ts'
+import { cpuTrendingOption, diskSpaceTrendingOption, diskTrendingOption, formatBytesPerSecond, memTrendingOption, netConnTrendingOption, netTrendingOption } from '@/config/echarts.ts'
 import { convertBytesToReadable } from '@/utils/convert.ts'
 import { dayjs } from 'element-plus'
 import { cloneDeep, set } from 'lodash-es'
 import { useAgentSelection } from '@/hooks/useAgentSelection'
 import { useI18n } from 'vue-i18n'
+import IconCable from '~icons/lucide/cable'
 import IconCpu from '~icons/lucide/cpu'
+import IconDatabase from '~icons/lucide/database'
 import IconHardDrive from '~icons/lucide/hard-drive'
 import IconMemoryStick from '~icons/lucide/memory-stick'
 import IconNetwork from '~icons/lucide/network'
@@ -164,8 +166,14 @@ const diskInfo = ref<{ device: string, total: string, used: string, percent: str
 const diskIo = ref({ read: '-', write: '-' })
 const diskFreshness = ref<Freshness>({ collected_at: 0, age_seconds: 0, stale: false, degraded: false })
 const diskStale = computed(() => diskInfo.value.some(item => item.stale) || diskFreshness.value.stale)
-const diskTimestamp = computed(() => diskInfo.value.find(item => item.stale)?.timestamp || diskInfo.value[0]?.timestamp || 0)
+// 每块磁盘的最新占用百分比，图卡指标行与过期态都读这一份。
+const diskSpaceLatest = ref<{ device: string, percent: number }[]>([])
+// 容量序列的最后采样时刻，供 disk_info 缺失时兜底标签时间。
+const diskSpaceLatestAt = ref(0)
+const diskTimestamp = computed(() => diskInfo.value.find(item => item.stale)?.timestamp || diskInfo.value[0]?.timestamp || diskSpaceLatestAt.value || 0)
 const diskOption = reactive<EChartsOption>(cloneDeep(diskTrendingOption))
+const diskSpaceOption = reactive<EChartsOption>(cloneDeep(diskSpaceTrendingOption))
+
 async function renderDiskInfo(refreshID: number) {
   const { data } = await queryDiskInfo({ ...agentParams.value } as any)
   if (!isLatestRefresh(refreshID))
@@ -192,6 +200,18 @@ function generateDiskSeriesData(data: DiskUsage[], names: DiskSeriesName[]) {
   })
   return series
 }
+// §7.1 容量卡序列色按 chart-1 起循环取用，设备多于 6 块时复用色板。
+function generateDiskSpaceSeriesData(data: DiskUsage[]) {
+  const palette = resolveChartPalette()
+  return data.map((item: DiskUsage, index: number) => ({
+    name: item.device,
+    data: (item.space || []).map(v => toMonitorSeriesPoint(v.timestamp, Number(v.value.toFixed(1)))),
+    type: 'line',
+    smooth: true,
+    showSymbol: false,
+    ...seriesColorStyle(palette[index % palette.length]),
+  }))
+}
 async function renderDisk(param: MonitorTimeRange, refreshID: number) {
   const { data } = await queryDiskUsage(param as any)
   if (!isLatestRefresh(refreshID))
@@ -199,7 +219,11 @@ async function renderDisk(param: MonitorTimeRange, refreshID: number) {
   if (!data.usage || data.usage.length === 0) {
     set(diskOption, 'series', [])
     set(diskOption, 'legend.data', [])
+    set(diskSpaceOption, 'series', [])
+    set(diskSpaceOption, 'legend.data', [])
     diskIo.value = { read: '-', write: '-' }
+    diskSpaceLatest.value = []
+    diskSpaceLatestAt.value = 0
     return
   }
   const lastIo = data.usage[0]?.data?.[data.usage[0].data.length - 1]
@@ -210,6 +234,20 @@ async function renderDisk(param: MonitorTimeRange, refreshID: number) {
   set(diskOption, 'legend.data', names.flatMap(name => [name.read, name.write]))
   set(diskOption, 'legend.textStyle.color', resolveChartLegendTextColor())
   set(diskOption, 'series', generateDiskSeriesData(data.usage, names))
+
+  // 容量序列与 IO 序列同源同一批数据，不再额外发起请求。
+  const devices = data.usage.map((item: DiskUsage) => item.device)
+  set(diskSpaceOption, 'legend.data', devices)
+  set(diskSpaceOption, 'legend.textStyle.color', resolveChartLegendTextColor())
+  set(diskSpaceOption, 'series', generateDiskSpaceSeriesData(data.usage))
+  diskSpaceLatest.value = data.usage.map((item: DiskUsage) => {
+    const points = item.space || []
+    return { device: item.device, percent: points[points.length - 1]?.value ?? 0 }
+  })
+  diskSpaceLatestAt.value = Math.max(
+    0,
+    ...data.usage.map((item: DiskUsage) => item.space?.[item.space.length - 1]?.timestamp ?? 0),
+  )
 }
 
 // Network
@@ -247,19 +285,81 @@ async function renderNet(param: MonitorTimeRange, refreshID: number) {
   set(netOption, 'series', series)
 }
 
-const { t } = useI18n()
+// TCP 连接数：按主机统计，没有网卡维度，指标行给出总数与 ESTABLISHED。
+const netConnOption = reactive<EChartsOption>(cloneDeep(netConnTrendingOption))
+const netConnInfo = ref<{ total: number, established: number, timeWait: number } | null>(null)
+const netConnTimestamp = ref(0)
+async function renderNetConn(param: MonitorTimeRange, refreshID: number) {
+  const { data } = await queryNetConnUsage(param as any)
+  if (!isLatestRefresh(refreshID))
+    return
+  const points: NetConnPoint[] = data.points || []
+  if (points.length === 0) {
+    netConnInfo.value = null
+    netConnTimestamp.value = 0
+    set(netConnOption, 'series', [])
+    set(netConnOption, 'legend.data', [])
+    return
+  }
+  const last = points[points.length - 1]
+  netConnTimestamp.value = last.timestamp
+  netConnInfo.value = { total: last.total, established: last.established, timeWait: last.time_wait }
+  // §7.1 连接总数取 chart-4、ESTABLISHED 取 chart-2：前者是总量，后者是真正活跃的那部分。
+  const palette = resolveChartPalette()
+  const series = [
+    {
+      name: '连接总数',
+      data: points.map(p => toMonitorSeriesPoint(p.timestamp, p.total)),
+      type: 'line',
+      smooth: true,
+      showSymbol: false,
+      ...seriesColorStyle(palette[3]),
+    },
+    {
+      name: 'ESTABLISHED',
+      data: points.map(p => toMonitorSeriesPoint(p.timestamp, p.established)),
+      type: 'line',
+      smooth: true,
+      showSymbol: false,
+      ...seriesColorStyle(palette[1]),
+    },
+  ]
+  set(netConnOption, 'legend.data', ['连接总数', 'ESTABLISHED'])
+  set(netConnOption, 'legend.textStyle.color', resolveChartLegendTextColor())
+  set(netConnOption, 'series', series)
+}
 
+const { t } = useI18n()
 // §7.1 图卡指标行：标题下方的 mono 指标值（语义色）；核数是稿面的「· N 核」上下文
 const cpuMetric = computed(() => cpuCores.value > 0 ? `当前 ${cpuPercent.value} · ${cpuCores.value} 核` : `当前 ${cpuPercent.value}`)
 const memMetric = computed(() => `${memInfo.value.used} / ${memInfo.value.total} · ${memInfo.value.percent}`)
 const diskMaxPercent = computed(() => {
-  if (!diskInfo.value.length)
+  if (!diskSpaceLatest.value.length)
     return '-'
-  const max = Math.max(...diskInfo.value.map(item => Number.parseFloat(item.percent) || 0))
+  const max = Math.max(...diskSpaceLatest.value.map(item => Number.isFinite(item.percent) ? item.percent : 0))
   return `${max.toFixed(1)}%`
 })
-const diskMetric = computed(() => `读 ${diskIo.value.read} / 写 ${diskIo.value.write} · 最高 ${diskMaxPercent.value}`)
+// 占用最高的那块设备名，过期态脚注指向它而不是列表首块。
+const diskPeakDevice = computed(() => {
+  if (!diskSpaceLatest.value.length)
+    return '-'
+  const peak = diskSpaceLatest.value.reduce((acc, item) => item.percent > acc.percent ? item : acc)
+  return peak.device
+})
+// 容量卡指标行给出「最高占用」与磁盘块数；占用最高的一块用 warning 语义色，跨线风险由它提示。
+const diskSpaceMetric = computed(() => {
+  if (!diskSpaceLatest.value.length)
+    return '-'
+  return `最高 ${diskMaxPercent.value} · ${diskSpaceLatest.value.length} 块磁盘`
+})
+const diskMetric = computed(() => `读 ${diskIo.value.read} / 写 ${diskIo.value.write}`)
 const netMetric = computed(() => `接收 ${netInfo.value[0]?.read ?? '-'} · 发送 ${netInfo.value[0]?.write ?? '-'}`)
+// 连接数卡指标行：总数是水位，ESTABLISHED 才代表真正在通信的连接。
+const netConnMetric = computed(() => {
+  if (!netConnInfo.value)
+    return '-'
+  return `总数 ${netConnInfo.value.total} · ESTABLISHED ${netConnInfo.value.established}`
+})
 
 // §7.5 数据过期：任一主机指标过期即进入过期态；卡片保留最后采样值，不判断阈值。
 const containerStale = ref({ avgCpu: '-', memSum: '-', lastSampleAt: 0 })
@@ -306,7 +406,9 @@ const staleLastSampleAt = computed(() => Math.max(
   cpuFreshness.value.collected_at,
   memFreshness.value.collected_at,
   diskFreshness.value.collected_at,
+  diskSpaceLatestAt.value,
   netTimestamp.value,
+  netConnTimestamp.value,
   containerStale.value.lastSampleAt,
 ))
 
@@ -331,7 +433,7 @@ const staleKpis = computed<StaleKpi[]>(() => {
       key: 'disk',
       label: '磁盘使用率',
       value: diskMaxPercent.value,
-      note: `${diskInfo.value[0]?.device ?? '-'} · 数据过期期间不再判断告警阈值`,
+      note: `${diskPeakDevice.value} · 数据过期期间不再判断告警阈值`,
       lastSampleAt: diskTimestamp.value || diskFreshness.value.collected_at,
     },
     {
@@ -340,6 +442,13 @@ const staleKpis = computed<StaleKpi[]>(() => {
       value: `收 ${netInfo.value[0]?.read ?? '-'}`,
       note: `${netInfo.value[0]?.ethernet ?? '-'} · 收/发采样均停在上报中断前`,
       lastSampleAt: netTimestamp.value,
+    },
+    {
+      key: 'net_conn',
+      label: 'TCP 连接数',
+      value: netConnInfo.value ? `${netConnInfo.value.total}` : '-',
+      note: netConnInfo.value ? `ESTABLISHED ${netConnInfo.value.established} · TIME_WAIT ${netConnInfo.value.timeWait}` : '连接数采样停在上报中断前',
+      lastSampleAt: netConnTimestamp.value,
     },
   ]
 })
@@ -350,12 +459,13 @@ const staleRows = computed<StaleDetailRow[]>(() => {
     { key: 'memory', label: '内存使用率', value: memInfo.value.percent, lastSampleAt: memInfo.value.timestamp },
     { key: 'disk_io', label: '磁盘 IO', value: `读 ${diskIo.value.read} / 写 ${diskIo.value.write}`, lastSampleAt: diskTimestamp.value || diskFreshness.value.collected_at },
     { key: 'net', label: '网络流量', value: `收 ${netInfo.value[0]?.read ?? '-'} / 发 ${netInfo.value[0]?.write ?? '-'}`, lastSampleAt: netTimestamp.value },
+    { key: 'net_conn', label: 'TCP 连接数', value: netConnInfo.value ? `${netConnInfo.value.total} 条（ESTABLISHED ${netConnInfo.value.established}）` : '-', lastSampleAt: netConnTimestamp.value },
   ]
   if (containerStale.value.avgCpu !== '-')
     rows.push({ key: 'container_cpu', label: '容器 CPU 使用率', value: containerStale.value.avgCpu, lastSampleAt: containerStale.value.lastSampleAt })
   if (containerStale.value.memSum !== '-')
     rows.push({ key: 'container_mem', label: '容器内存使用率', value: containerStale.value.memSum, lastSampleAt: containerStale.value.lastSampleAt })
-  rows.push({ key: 'disk_usage', label: '磁盘使用率', value: `${diskInfo.value[0]?.device ?? '-'} ${diskMaxPercent.value}`, lastSampleAt: diskTimestamp.value || diskFreshness.value.collected_at })
+  rows.push({ key: 'disk_usage', label: '磁盘使用率', value: `${diskPeakDevice.value} ${diskMaxPercent.value}`, lastSampleAt: diskTimestamp.value || diskFreshness.value.collected_at })
   return rows
 })
 
@@ -372,7 +482,9 @@ async function refreshAll(): Promise<void> {
   applyMonitorTimeRange(cpuOption, param)
   applyMonitorTimeRange(memOption, param)
   applyMonitorTimeRange(diskOption, param)
+  applyMonitorTimeRange(diskSpaceOption, param)
   applyMonitorTimeRange(netOption, param)
+  applyMonitorTimeRange(netConnOption, param)
   await Promise.allSettled([
     renderCPUPercent(refreshID),
     renderCPU(param, refreshID),
@@ -381,6 +493,7 @@ async function refreshAll(): Promise<void> {
     renderDiskInfo(refreshID),
     renderDisk(param, refreshID),
     renderNet(param, refreshID),
+    renderNetConn(param, refreshID),
   ])
   // 过期态需要容器侧最后采样值（明细表的两行），正常态不额外请求。
   if (isLatestRefresh(refreshID)) {
@@ -491,6 +604,42 @@ onUnmounted(() => {
                     </div>
                 </div>
             </div>
+            <div class="am-chart-row">
+                <!-- §7.1 磁盘容量卡独占整行：容量是「是否要扩容」的判据，比 IO 更值得横向展开看趋势。 -->
+                <div class="am-chart-card am-chart-card--full">
+                    <div class="am-chart-card-header">
+                        <span class="am-chart-card-icon am-chart-card-icon--warning">
+                            <IconDatabase />
+                        </span>
+                        <div class="am-chart-card-title-group">
+                            <span class="am-chart-card-title">磁盘容量</span>
+                            <span class="am-chart-card-percent accent-warning">{{ diskSpaceMetric }}</span>
+                        </div>
+                        <DataStaleTag :stale="diskStale" :timestamp="diskTimestamp" />
+                    </div>
+                    <div class="am-chart-area">
+                        <echarts :option="diskSpaceOption" />
+                    </div>
+                </div>
+            </div>
+            <div class="am-chart-row">
+                <!-- §7.1 连接数卡独占整行：与磁盘容量卡同样需要长横轴，且单独占半宽会在第 4 行留白。 -->
+                <div class="am-chart-card am-chart-card--full">
+                    <div class="am-chart-card-header">
+                        <span class="am-chart-card-icon am-chart-card-icon--network">
+                            <IconCable />
+                        </span>
+                        <div class="am-chart-card-title-group">
+                            <span class="am-chart-card-title">网络连接数</span>
+                            <span class="am-chart-card-percent accent-chart-3">{{ netConnMetric }}</span>
+                        </div>
+                        <DataStaleTag :stale="staleActive" :timestamp="netConnTimestamp" />
+                    </div>
+                    <div class="am-chart-area">
+                        <echarts :option="netConnOption" />
+                    </div>
+                </div>
+            </div>
         </div>
     </div>
 </template>
@@ -511,5 +660,11 @@ onUnmounted(() => {
 
 .accent-chart-3 {
   color: var(--am-chart-3);
+}
+
+// §7.1 磁盘容量卡横跨两列：容量趋势需要更长的横轴才看得清增长。
+// .am-chart-row 是 2 列 grid，这里让卡片占满整行。
+.am-chart-card--full {
+  grid-column: 1 / -1;
 }
 </style>

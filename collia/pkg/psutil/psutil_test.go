@@ -43,3 +43,30 @@ func TestGetDiskIO(t *testing.T) {
 	diskMap, err := GetDiskIO(devices)
 	t.Log(diskMap, err)
 }
+
+// 连接数采集在容器、无 /proc 权限等环境下可能返回空结果但不报错，
+// 因此这里只验证不变量：各状态计数非负，且都不超过总数。
+func TestGetTCPConnectionsInvariants(t *testing.T) {
+	stat, err := GetTCPConnections()
+	if err != nil {
+		t.Skipf("tcp connections unavailable in this environment: %v", err)
+	}
+	if stat.Total < 0 {
+		t.Fatalf("Total = %d, want >= 0", stat.Total)
+	}
+	counts := map[string]int{
+		"Established": stat.Established,
+		"TimeWait":    stat.TimeWait,
+		"Listen":      stat.Listen,
+		"CloseWait":   stat.CloseWait,
+	}
+	for name, count := range counts {
+		if count < 0 {
+			t.Fatalf("%s = %d, want >= 0", name, count)
+		}
+		if count > stat.Total {
+			t.Fatalf("%s = %d exceeds Total = %d", name, count, stat.Total)
+		}
+	}
+	t.Logf("tcp connections: %+v", stat)
+}
