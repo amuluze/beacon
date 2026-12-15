@@ -126,7 +126,7 @@ func (m *CertManager) serverNames() (dnsNames, ipAddresses []string) {
 		if host != "" && host != "127.0.0.1" {
 			// IP 主机名必须写入 IPAddresses SAN：按 IP 访问的客户端（curl、
 			// openssl、浏览器）在 RFC 6125 校验中只匹配 IP 条目，DNS 条目里
-			// 的 IP 字符串不会被匹配（203.0.113.10 离线部署实测回归）。
+			// 的 IP 字符串不会被匹配（IP 主机名离线部署实测回归）。
 			if net.ParseIP(host) != nil {
 				ipAddresses = append(ipAddresses, host)
 			} else {

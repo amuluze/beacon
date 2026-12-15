@@ -44,7 +44,7 @@ MaxAge = 7                                    # 最多保留 7 天的日志
 Enable = true           # 是否启用
 SigningMethod = "HS512" # 签名方式(支持：HS512/HS384/HS512)
 # ⚠️ 生产环境必须通过环境变量 BEACON_AUTH_SIGNING_KEY 设置强随机密钥，
-# 或替换下方默认值。保留 "beacon" 会在启动时发出 WARN 日志。
+# 本地开发留空时启动阶段生成临时密钥。
 SigningKey = ""  # 签名key
 Expired = 7200          # 过期时间（单位秒）
 RefreshExpired = 86400  # 刷新过期时间（单位秒）
@@ -65,7 +65,7 @@ Interval = 15
 [AgentInstall]
 Enable = true
 # ⚠️ 生产环境必须通过环境变量 BEACON_AGENT_INSTALL_TOKEN 设置，
-# 或替换下方默认值。保留 "change-me" 会在启动时发出 WARN 日志。
+# 本地开发留空时安装与上报接口将拒绝请求。
 Token = ""
 TokenTTL = 0           # 开发环境同样默认签发短时令牌；调试安装脚本可用 -1 回退静态令牌
 PublicBaseURL = ""
