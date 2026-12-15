@@ -19,7 +19,7 @@ var (
 )
 
 // validateEditionTransport enforces the compile-time edition policy at the
-// deployment boundary. Community is socket-only; Enterprise keeps the
+// deployment boundary. Community is socket-only; opt-in builds keep the
 // existing socket/TCP choice.
 func validateEditionTransport(config *Config) error {
 	if edition.NewPolicy().Edition() != edition.Community || !config.Control.Enable {

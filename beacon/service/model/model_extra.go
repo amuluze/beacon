@@ -2,7 +2,7 @@
 
 package model
 
-// extraModels keeps Community migrations free of Enterprise-only tables.
+// extraModels keeps Community migrations free of edition-specific tables.
 func extraModels() []interface{} {
 	return nil
 }

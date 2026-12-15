@@ -101,4 +101,4 @@ CheckInterval = 21600                            # 轮询间隔（秒），默�
 Days = 7        # 监控时间序列数据（CPU/内存/磁盘/网络/容器）保留天数
 AuditDays = 90  # 审计日志保留天数
 
-# Community overlay config: socket-only control channel, no Enterprise settings.
+# Community overlay config: socket-only control channel.

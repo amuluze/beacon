@@ -1,14 +1,14 @@
 // Package edition selects the product edition at build time.
 //
-// The default build is Community. Enterprise builds must pass
-// `-tags enterprise`. Community is the safe default so a missing build tag
-// can never unlock multi-node transport.
+// The default build is Community; opt-in edition builds pass explicit
+// build tags. Community is the safe default so a missing build tag can
+// never unlock multi-node transport.
 package edition
 
 const (
 	// Community is the open-source, single-agent edition.
 	Community = "community"
-	// Enterprise is the private edition.
+	// Enterprise is the opt-in edition.
 	Enterprise = "enterprise"
 
 	// UnlimitedAgents means the edition policy does not cap the agent count.

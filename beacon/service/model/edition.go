@@ -7,7 +7,7 @@ import "gorm.io/gorm"
 const CommunityAgentBindingKey = "community_agent"
 
 // EditionBinding persists edition-level admission state. Community binds one
-// Agent ID; Enterprise currently does not write this table.
+// Agent ID; other editions may not use this table.
 type EditionBinding struct {
 	gorm.Model
 	Key     string `gorm:"size:64;uniqueIndex;not null;comment:配置键"`
