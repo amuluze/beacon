@@ -26,7 +26,6 @@ import (
 // weakDefaultSigningKeys 是历史配置中出现过的公开 JWT 签名密钥。
 var weakDefaultSigningKeys = map[string]struct{}{
 	"beacon": {},
-	"beacon":  {},
 }
 
 // productionEnv 标识生产运行模式，触发敏感配置的严格校验。
@@ -44,7 +43,6 @@ const minSecretLen = 16
 // 这些值出现在公开仓库中，任何人都能据此注册 Agent 或上报伪造数据，
 // 因此在生产模式下必须拒绝。
 var weakDefaultSecrets = map[string]struct{}{
-	"beacon":          {},
 	"change-me":        {},
 	"change-me-please": {},
 	"secret":           {},

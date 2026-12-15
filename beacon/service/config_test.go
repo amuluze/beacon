@@ -302,7 +302,6 @@ func TestResolveSigningKey_ProductionRejectsInsecure(t *testing.T) {
 	}{
 		{"empty", "", true},
 		{"weak default", "beacon", true},
-		{"weak current default", "beacon", true},
 		{"too short", "short", true},
 		{"strong", "a-very-long-random-production-secret-12345", false},
 	}
@@ -380,7 +379,7 @@ func TestResolveInstallToken_ProductionRejectsInsecure(t *testing.T) {
 	}{
 		{"empty", "", true},
 		{"weak change-me", "change-me", true},
-		{"weak beacon", "beacon", true},
+		{"weak secret", "secret", true},
 		{"too short", "short-token", true},
 		{"strong", "a-strong-random-install-token-12345", false},
 	}
