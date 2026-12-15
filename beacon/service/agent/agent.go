@@ -8,6 +8,7 @@ import (
 	"time"
 
 	"beacon/pkg/contextx"
+	"beacon/pkg/edition"
 	"beacon/pkg/errors"
 	"beacon/pkg/fiberx"
 	"beacon/service/model"
@@ -112,7 +113,9 @@ func (r *Repository) SetAutoUpdateEnabled(ctx context.Context, enabled bool) err
 // ── Service ──
 
 type Service struct {
-	repo    *Repository
+	repo   *Repository
+	policy edition.Policy
+	editionExtension
 	tunnel  onlineChecker
 	updater *Updater
 }
@@ -128,7 +131,7 @@ type onlineChecker interface {
 }
 
 func NewAgentService(repo *Repository) *Service {
-	return &Service{repo: repo}
+	return &Service{repo: repo, policy: edition.NewPolicy()}
 }
 
 // SetTunnel wires the tunnel lifecycle hooks into the agent service.

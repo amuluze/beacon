@@ -20,9 +20,9 @@ const tabs: { name: ContainerTab, label: string }[] = [
 
 // §8.5 无 Agent 时三段各自渲染空态卡片，不做整页拦截
 const emptySections = [
-  { title: 'container.tabContainers', description: 'container.emptyContainersDesc' },
-  { title: 'container.tabImages', description: 'container.emptyImagesDesc' },
-  { title: 'container.tabNetworks', description: 'container.emptyNetworksDesc' },
+  { title: 'container.emptyContainersTitle', description: 'container.emptyContainersDesc' },
+  { title: 'container.emptyImagesTitle', description: 'container.emptyImagesDesc' },
+  { title: 'container.emptyNetworksTitle', description: 'container.emptyNetworksDesc' },
 ]
 
 const route = useRoute()
@@ -91,10 +91,10 @@ function refreshWorkspace() {
                     RUNTIME
                 </p>
                 <h1 class="container-workspace__title">
-                    {{ $t('menu.container') }}
+                    {{ isAgentEmpty ? $t('container.emptyWorkspaceTitle') : $t('menu.container') }}
                 </h1>
                 <p class="container-workspace__description">
-                    {{ $t('container.workspaceDescription') }}
+                    {{ isAgentEmpty ? $t('container.emptyWorkspaceDescription') : $t('container.workspaceDescription') }}
                 </p>
             </div>
             <div class="container-workspace__aside">
@@ -131,6 +131,7 @@ function refreshWorkspace() {
                     :description="$t(section.description)"
                     min-height="240px"
                     :show-install="false"
+                    refresh-chip
                     @refresh="refreshAgents"
                 />
             </section>
@@ -319,17 +320,17 @@ function refreshWorkspace() {
   align-items: center;
   gap: var(--am-spacing-xs);
   font-size: var(--am-font-sm);
+  font-weight: 500;
+}
+
+:deep(.el-tabs__item.is-active) .container-workspace__tab-label {
   font-weight: 600;
 }
 
 .container-workspace__tab-count {
-  padding: 0 6px;
-  color: var(--am-foreground-secondary);
+  color: var(--am-foreground-muted);
   font-family: 'Geist Mono', 'SFMono-Regular', Consolas, monospace;
   font-size: var(--am-font-xs);
-  background: var(--am-surface-secondary);
-  border: 1px solid var(--am-border-subtle);
-  border-radius: var(--am-radius-sm);
 }
 
 .container-workspace__panel {
@@ -341,5 +342,4 @@ function refreshWorkspace() {
   padding: 0;
   background: transparent;
 }
-
 </style>

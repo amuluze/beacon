@@ -9,6 +9,7 @@ import (
 	"encoding/hex"
 	"encoding/json"
 	"errors"
+	"net/url"
 	"os"
 	"path/filepath"
 	"strings"
@@ -92,6 +93,11 @@ func newUpdaterTestDB(t *testing.T) *database.DB {
 	return db
 }
 
+const (
+	testUpdaterStaticInstallToken = "secret-install-token"
+	testUpdaterIssuedTokenPrefix  = "issued-install-token-"
+)
+
 func newUpdaterTestConfig(t *testing.T, packageContents string) UpdateConfig {
 	t.Helper()
 	root := t.TempDir()
@@ -111,14 +117,21 @@ func newUpdaterTestConfig(t *testing.T, packageContents string) UpdateConfig {
 		MaxConcurrent: 2,
 		RetryInterval: time.Hour,
 		PublicBaseURL: "https://beacon.example.com",
-		InstallToken:  "secret-install-token",
-		PackageDir:    root,
+		IssueInstallToken: func(agentID string) (string, error) {
+			return testUpdaterIssuedTokenPrefix + agentID, nil
+		},
+		PackageDir: root,
 	}
 }
 
 func TestUpdaterTriggerComputesChecksumCallsAgentAndAudits(t *testing.T) {
 	db := newUpdaterTestDB(t)
 	config := newUpdaterTestConfig(t, "binary-")
+	var issuedFor string
+	config.IssueInstallToken = func(agentID string) (string, error) {
+		issuedFor = agentID
+		return testUpdaterIssuedTokenPrefix + agentID, nil
+	}
 	caller := &fakeUpdateCaller{}
 	updater, err := NewUpdater(config, caller, db)
 	if err != nil {
@@ -146,11 +159,17 @@ func TestUpdaterTriggerComputesChecksumCallsAgentAndAudits(t *testing.T) {
 	if call.agentID != "agent-1" || call.method != "UpgradeAgent" {
 		t.Fatalf("call target = %q method = %q", call.agentID, call.method)
 	}
-	if call.args.DownloadURL != "https://beacon.example.com/api/v1/host/install/package?arch=amd64" {
+	if call.args.DownloadURL != "https://beacon.example.com/api/v1/host/install/package?arch=amd64&node=agent-1" {
 		t.Fatalf("DownloadURL = %q", call.args.DownloadURL)
 	}
-	if call.args.InstallToken != config.InstallToken || call.args.Version != config.TargetVersion {
+	if issuedFor != "agent-1" {
+		t.Fatalf("token issued for %q, want agent-1", issuedFor)
+	}
+	if call.args.InstallToken != testUpdaterIssuedTokenPrefix+"agent-1" || call.args.Version != config.TargetVersion {
 		t.Fatalf("args = %#v", call.args)
+	}
+	if call.args.InstallToken == testUpdaterStaticInstallToken {
+		t.Fatal("upgrade RPC must not carry the static install token")
 	}
 	wantHash := sha256.Sum256([]byte("binary-amd64"))
 	if call.args.SHA256 != hex.EncodeToString(wantHash[:]) {
@@ -168,7 +187,7 @@ func TestUpdaterTriggerComputesChecksumCallsAgentAndAudits(t *testing.T) {
 		if audit.Username != "system" || audit.AgentID != "agent-1" {
 			t.Fatalf("audit = %#v", audit)
 		}
-		if strings.Contains(audit.Operate, config.InstallToken) {
+		if strings.Contains(audit.Operate, testUpdaterStaticInstallToken) || strings.Contains(audit.Operate, call.args.InstallToken) {
 			t.Fatal("audit leaked install token")
 		}
 	}
@@ -241,7 +260,7 @@ func TestUpdaterInfersMissingArchitectureFromLatestHostReport(t *testing.T) {
 	if result.Arch != "arm64" {
 		t.Fatalf("Arch = %q, want arm64", result.Arch)
 	}
-	if got := caller.snapshot()[0].args.DownloadURL; !strings.HasSuffix(got, "arch=arm64") {
+	if got := caller.snapshot()[0].args.DownloadURL; got != "https://beacon.example.com/api/v1/host/install/package?arch=arm64&node=legacy-agent" {
 		t.Fatalf("DownloadURL = %q", got)
 	}
 }
@@ -269,6 +288,108 @@ func TestUpdaterUnknownArchitectureAuditsAndSkips(t *testing.T) {
 	}
 	if audit.AgentID != "agent-unknown" || !strings.Contains(audit.Operate, "unsupported") {
 		t.Fatalf("audit = %#v", audit)
+	}
+}
+
+func TestUpdaterDownloadURLBindsNode(t *testing.T) {
+	updater := &Updater{config: UpdateConfig{PublicBaseURL: "https://beacon.example.com/base/"}}
+	got, err := updater.downloadURL("arm64", "node-01")
+	if err != nil {
+		t.Fatalf("downloadURL: %v", err)
+	}
+	parsed, err := url.Parse(got)
+	if err != nil {
+		t.Fatalf("parse download URL: %v", err)
+	}
+	if parsed.Path != "/base/api/v1/host/install/package" {
+		t.Fatalf("path = %q", parsed.Path)
+	}
+	if query := parsed.Query(); query.Get("arch") != "arm64" || query.Get("node") != "node-01" {
+		t.Fatalf("query = %q", parsed.RawQuery)
+	}
+}
+
+func TestUpdaterRejectsUnsafeAgentID(t *testing.T) {
+	db := newUpdaterTestDB(t)
+	caller := &fakeUpdateCaller{}
+	updater, err := NewUpdater(newUpdaterTestConfig(t, "unsafe-id-"), caller, db)
+	if err != nil {
+		t.Fatalf("NewUpdater: %v", err)
+	}
+
+	_, err = updater.Trigger(context.Background(), tunnelpkg.AgentInfo{
+		AgentID: "../escape", Version: "v3.0.5", OS: "linux", Arch: "amd64",
+	})
+	if !errors.Is(err, ErrInvalidAgentID) {
+		t.Fatalf("Trigger error = %v, want ErrInvalidAgentID", err)
+	}
+	if len(caller.snapshot()) != 0 {
+		t.Fatal("unsafe agent id must not reach UpgradeAgent")
+	}
+	var audit model.Audit
+	if err := db.Last(&audit).Error; err != nil {
+		t.Fatalf("query audit: %v", err)
+	}
+	if audit.AgentID != "../escape" || !strings.Contains(audit.Operate, "invalid agent id") {
+		t.Fatalf("audit = %#v", audit)
+	}
+}
+
+func TestUpdaterTokenIssueFailureAuditsAndSkipsRPC(t *testing.T) {
+	db := newUpdaterTestDB(t)
+	config := newUpdaterTestConfig(t, "issue-fail-")
+	config.IssueInstallToken = func(agentID string) (string, error) {
+		return "", errors.New("token service unavailable")
+	}
+	caller := &fakeUpdateCaller{}
+	updater, err := NewUpdater(config, caller, db)
+	if err != nil {
+		t.Fatalf("NewUpdater: %v", err)
+	}
+
+	_, err = updater.Trigger(context.Background(), tunnelpkg.AgentInfo{
+		AgentID: "agent-issue", Version: "v3.0.5", OS: "linux", Arch: "amd64",
+	})
+	if err == nil || !strings.Contains(err.Error(), "issue install token") || !strings.Contains(err.Error(), "token service unavailable") {
+		t.Fatalf("Trigger error = %v", err)
+	}
+	if len(caller.snapshot()) != 0 {
+		t.Fatal("token issuance failure must not reach UpgradeAgent")
+	}
+	var audit model.Audit
+	if err := db.Last(&audit).Error; err != nil {
+		t.Fatalf("query audit: %v", err)
+	}
+	if !strings.Contains(audit.Operate, "issue install token") {
+		t.Fatalf("audit = %#v", audit)
+	}
+}
+
+func TestNewUpdaterRequiresInstallTokenIssuer(t *testing.T) {
+	config := newUpdaterTestConfig(t, "no-issuer-")
+	config.IssueInstallToken = nil
+	if _, err := NewUpdater(config, &fakeUpdateCaller{}, newUpdaterTestDB(t)); err == nil {
+		t.Fatal("NewUpdater must reject an enabled updater without a token issuer")
+	}
+}
+
+func TestUpdaterManualTriggerRequiresInstallTokenIssuer(t *testing.T) {
+	db := newUpdaterTestDB(t)
+	config := newUpdaterTestConfig(t, "manual-no-issuer-")
+	config.Enable = false
+	config.IssueInstallToken = nil
+	caller := &fakeUpdateCaller{}
+	updater, err := NewUpdater(config, caller, db)
+	if err != nil {
+		t.Fatalf("NewUpdater: %v", err)
+	}
+	if _, err := updater.Trigger(context.Background(), tunnelpkg.AgentInfo{
+		AgentID: "agent-manual", Version: "v3.0.5", OS: "linux", Arch: "amd64",
+	}); err == nil || !strings.Contains(err.Error(), "install token issuer") {
+		t.Fatalf("Trigger error = %v", err)
+	}
+	if len(caller.snapshot()) != 0 {
+		t.Fatal("manual trigger without issuer must not call UpgradeAgent")
 	}
 }
 

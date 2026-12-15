@@ -116,6 +116,5 @@ onBeforeMount(async () => {
     font-size: var(--am-font-xs);
     text-align: center;
   }
-
 }
 </style>

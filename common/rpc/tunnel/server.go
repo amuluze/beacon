@@ -5,6 +5,7 @@ package tunnel
 import (
 	"context"
 	"crypto/subtle"
+	"crypto/tls"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -20,6 +21,7 @@ import (
 	"time"
 
 	"google.golang.org/grpc"
+	"google.golang.org/grpc/credentials"
 	"google.golang.org/grpc/keepalive"
 )
 
@@ -67,12 +69,18 @@ type AgentLifecycle interface {
 }
 
 // pendingCall represents an in-flight RPC call waiting for a response.
+// agentID is the target agent: only frames received on that agent's control
+// stream may complete the call.
 type pendingCall struct {
+	agentID   string
 	replyChan chan *Frame
 }
 
 // pendingStream represents an in-flight streaming RPC.
+// agentID is the target agent: only frames received on that agent's control
+// stream may deliver chunks or end the stream.
 type pendingStream struct {
+	agentID   string
 	chunkChan chan *Frame
 	dropped   atomic.Int64
 }
@@ -91,6 +99,9 @@ type ServerTunnel struct {
 	lifecycle      AgentLifecycle
 	joinToken      string
 	allowAnonymous bool
+	tokenValidator func(agentID, token string) bool
+	admission      func(agentID string, tcp bool) error
+	tlsConfig      *tls.Config
 	dataHandler    DataHandler
 }
 
@@ -146,6 +157,21 @@ func (s *ServerTunnel) SetJoinToken(token string) {
 	s.joinToken = token
 }
 
+// SetTokenValidator registers an optional per-Agent token verifier.
+// It is consulted after the static join token is rejected, so existing
+// deployments keep working while new installs can use node-scoped tokens.
+func (s *ServerTunnel) SetTokenValidator(validator func(agentID, token string) bool) {
+	s.tokenValidator = validator
+}
+
+// SetAdmissionValidator registers an optional edition-level admission check.
+// It runs after join-token authentication and before the Agent is registered
+// in the online registry. Data streams are not re-admitted: they share the
+// control stream's authenticated identity.
+func (s *ServerTunnel) SetAdmissionValidator(validator func(agentID string, tcp bool) error) {
+	s.admission = validator
+}
+
 // SetAllowAnonymous explicitly permits Agent registration without a join token.
 // By default an empty join token rejects all registrations; callers that
 // intentionally run without authentication (e.g. local development) must opt in.
@@ -153,15 +179,19 @@ func (s *ServerTunnel) SetAllowAnonymous(allow bool) {
 	s.allowAnonymous = allow
 }
 
+// SetTLSConfig configures optional TLS credentials for the gRPC server.
+func (s *ServerTunnel) SetTLSConfig(cfg *tls.Config) {
+	s.tlsConfig = cfg
+}
+
 // SetAgentLifecycle registers lifecycle callbacks for agent connect/disconnect.
 func (s *ServerTunnel) SetAgentLifecycle(l AgentLifecycle) {
 	s.lifecycle = l
 }
 
-// Start starts the gRPC server on the Unix socket path given by addr
-// (unix:// prefix). The socket dir is owner-only (0700) and the socket file
-// is 0600, so only the same host's root user can connect — there is no
-// published TCP control port.
+// Start starts the gRPC server on the given address. Addresses with the
+// unix:// prefix are served over a Unix domain socket with owner-only
+// permissions, which lets single-host deployments avoid publishing a TCP port.
 func (s *ServerTunnel) Start(addr string) error {
 	lis, unixPath, err := listenControl(addr)
 	if err != nil {
@@ -170,15 +200,19 @@ func (s *ServerTunnel) Start(addr string) error {
 	s.listener = lis
 	s.unixSocketPath = unixPath
 
+	var opts []grpc.ServerOption
+	if s.tlsConfig != nil {
+		opts = append(opts, grpc.Creds(credentials.NewTLS(s.tlsConfig)))
+	}
 	// keepalive：MaxConnectionIdle/MaxConnectionAge 兜底回收僵尸与超龄 agent 连接，
-	// 避免半开连接长期占用 server 侧读写缓冲。agent 端已有重连循环，周期性重连无副作用。
-	opts := []grpc.ServerOption{grpc.KeepaliveParams(keepalive.ServerParameters{
+	// 避免半开 TCP 长期占用 server 侧读写缓冲。agent 端已有重连循环，周期性重连无副作用。
+	opts = append(opts, grpc.KeepaliveParams(keepalive.ServerParameters{
 		MaxConnectionIdle:     5 * time.Minute,
 		MaxConnectionAge:      30 * time.Minute,
 		MaxConnectionAgeGrace: time.Minute,
 		Time:                  30 * time.Second,
 		Timeout:               10 * time.Second,
-	})}
+	}))
 	s.grpcServer = grpc.NewServer(opts...)
 	RegisterReverseTunnelServer(s.grpcServer, s)
 	slog.Info("server tunnel: listening", "addr", addr)
@@ -194,12 +228,13 @@ func unixSocketPath(addr string) string {
 	return strings.TrimPrefix(addr, prefix)
 }
 
-// listenControl 在 Unix Socket 路径上监听（单机部署唯一承载方式）。
-// 创建 owner-only 目录与 socket（0700/0600）并清理上次进程残留的 socket 文件。
+// listenControl 在 TCP 地址或 Unix Socket 路径上监听。Unix 模式下创建
+// owner-only 目录与 socket（0700/0600）并清理上次进程残留的 socket 文件。
 func listenControl(addr string) (net.Listener, string, error) {
 	path := unixSocketPath(addr)
 	if path == "" {
-		return nil, "", fmt.Errorf("control channel target must be unix://<path>, got %q", addr)
+		lis, err := net.Listen("tcp", addr)
+		return lis, "", err
 	}
 	if err := os.MkdirAll(filepath.Dir(path), 0o700); err != nil {
 		return nil, "", fmt.Errorf("create unix socket dir: %w", err)
@@ -223,11 +258,60 @@ func (s *ServerTunnel) Stop() {
 	if s.grpcServer != nil {
 		s.grpcServer.GracefulStop()
 	}
-	if s.unixSocketPath != "" {
-		if err := os.Remove(s.unixSocketPath); err != nil && !errors.Is(err, os.ErrNotExist) {
-			slog.Warn("server tunnel: remove unix socket failed", "path", s.unixSocketPath, "err", err)
-		}
+	s.removeUnixSocket()
+}
+
+// StopNow 立即关闭 gRPC 监听与所有流，用于进程关停路径。
+// 与 Stop 不同，它不等待终端/日志长连接自然结束。
+func (s *ServerTunnel) StopNow() {
+	if s.grpcServer != nil {
+		s.grpcServer.Stop()
 	}
+	s.removeUnixSocket()
+}
+
+func (s *ServerTunnel) removeUnixSocket() {
+	if s.unixSocketPath == "" {
+		return
+	}
+	if err := os.Remove(s.unixSocketPath); err != nil && !errors.Is(err, os.ErrNotExist) {
+		slog.Warn("server tunnel: remove unix socket failed", "path", s.unixSocketPath, "err", err)
+	}
+}
+
+// takePendingCall atomically removes and returns the pending call for id only
+// when it belongs to agentID. A frame from any other agent leaves the entry in
+// place, so the real target can still answer.
+func (s *ServerTunnel) takePendingCall(id, agentID string) (*pendingCall, bool) {
+	v, ok := s.pending.Load(id)
+	if !ok {
+		return nil, false
+	}
+	pc, ok := v.(*pendingCall)
+	if !ok || pc.agentID != agentID {
+		return nil, false
+	}
+	if !s.pending.CompareAndDelete(id, v) {
+		return nil, false
+	}
+	return pc, true
+}
+
+// takePendingStream is the streaming counterpart of takePendingCall: the entry
+// is removed only when it belongs to agentID.
+func (s *ServerTunnel) takePendingStream(id, agentID string) (*pendingStream, bool) {
+	v, ok := s.streams.Load(id)
+	if !ok {
+		return nil, false
+	}
+	ps, ok := v.(*pendingStream)
+	if !ok || ps.agentID != agentID {
+		return nil, false
+	}
+	if !s.streams.CompareAndDelete(id, v) {
+		return nil, false
+	}
+	return ps, true
 }
 
 // Tunnel implements the ReverseTunnelServer interface.
@@ -267,7 +351,7 @@ func (s *ServerTunnel) Tunnel(stream grpc.BidiStreamingServer[Frame, Frame]) err
 	}
 
 	// Validate join token
-	if !s.validJoinToken(regPayload.JoinToken) {
+	if !s.validJoinToken(agentID, regPayload.JoinToken) {
 		err := &AgentUnauthorizedError{AgentID: agentID}
 		_ = stream.Send(&Frame{
 			FrameType: FrameType_FRAME_REGISTER_REJECTED,
@@ -277,13 +361,24 @@ func (s *ServerTunnel) Tunnel(stream grpc.BidiStreamingServer[Frame, Frame]) err
 		return err
 	}
 
-	// Data streams share the Unix Socket connection and authenticated Agent
-	// identity with the control stream, but must not register the agent in
+	// Data streams share the connection (and therefore the node certificate
+	// identity) with the control stream, but must not register the agent in
 	// the online registry: that would shadow the control session and emit
 	// spurious connect/disconnect lifecycle events.
 	if regPayload.Role == RoleData {
 		slog.Info("server tunnel: data stream registered", "agent_id", agentID)
 		return s.serveDataStream(stream, agentID)
+	}
+
+	if s.admission != nil {
+		if err := s.admission(agentID, s.unixSocketPath == ""); err != nil {
+			_ = stream.Send(&Frame{
+				FrameType: FrameType_FRAME_REGISTER_REJECTED,
+				Error:     "agent admission rejected: " + err.Error(),
+			})
+			slog.Warn("server tunnel: agent admission rejected", "agent_id", agentID, "err", err)
+			return &AgentAdmissionError{AgentID: agentID, Err: err}
+		}
 	}
 
 	as := &agentStream{agentID: agentID}
@@ -319,16 +414,15 @@ func (s *ServerTunnel) Tunnel(stream grpc.BidiStreamingServer[Frame, Frame]) err
 			}
 
 		case FrameType_FRAME_REPLY:
-			// Route single response to the waiting caller
-			if v, ok := s.pending.LoadAndDelete(frame.Id); ok {
-				pc := v.(*pendingCall)
+			// Route single response to the waiting caller of this agent only.
+			// A frame from another agent must not complete (or evict) the call.
+			if pc, ok := s.takePendingCall(frame.Id, agentID); ok {
 				pc.replyChan <- frame
 			}
 
 		case FrameType_FRAME_STREAM_END:
-			// Route stream end to the waiting stream consumer
-			if v, ok := s.streams.LoadAndDelete(frame.Id); ok {
-				ps := v.(*pendingStream)
+			// Route stream end to the waiting stream consumer of this agent only.
+			if ps, ok := s.takePendingStream(frame.Id, agentID); ok {
 				if n := ps.dropped.Load(); n > 0 {
 					// 流结束前透传丢帧计数，让消费方感知输出不完整。
 					frame.Error = fmt.Sprintf("dropped %d chunks (consumer too slow)", n)
@@ -341,26 +435,27 @@ func (s *ServerTunnel) Tunnel(stream grpc.BidiStreamingServer[Frame, Frame]) err
 			}
 
 		case FrameType_FRAME_STREAM_DATA:
-			// Route streaming chunk
+			// Route streaming chunk only when it comes from the target agent.
 			if v, ok := s.streams.Load(frame.Id); ok {
 				ps := v.(*pendingStream)
-				select {
-				case ps.chunkChan <- frame:
-				default:
-					// chunkChan 满（64 帧未消费）：调用方停止读取或 agent 突发洪流。
-					// 丢弃避免阻塞 agent 接收循环，并计数以便在流结束时透传给消费方。
-					ps.dropped.Add(1)
-					slog.Warn("server tunnel: stream chunk dropped (consumer too slow)", "stream_id", frame.Id)
-				}
-				if frame.Eos {
-					s.streams.Delete(frame.Id)
+				if ps.agentID == agentID {
+					select {
+					case ps.chunkChan <- frame:
+					default:
+						// chunkChan 满（64 帧未消费）：调用方停止读取或 agent 突发洪流。
+						// 丢弃避免阻塞 agent 接收循环，并计数以便在流结束时透传给消费方。
+						ps.dropped.Add(1)
+						slog.Warn("server tunnel: stream chunk dropped (consumer too slow)", "stream_id", frame.Id)
+					}
+					if frame.Eos {
+						s.streams.CompareAndDelete(frame.Id, v)
+					}
 				}
 			}
 
 		default:
-			// Legacy behavior: treat as reply
-			if v, ok := s.pending.LoadAndDelete(frame.Id); ok {
-				pc := v.(*pendingCall)
+			// Legacy behavior: treat as reply, still bound to the target agent.
+			if pc, ok := s.takePendingCall(frame.Id, agentID); ok {
 				pc.replyChan <- frame
 			}
 		}
@@ -368,9 +463,9 @@ func (s *ServerTunnel) Tunnel(stream grpc.BidiStreamingServer[Frame, Frame]) err
 }
 
 // serveDataStream consumes a data stream: the Agent pushes payloads and the
-// Server hands them to the data handler. The stream is authenticated by its
-// registration handshake (JoinToken and explicit Agent identity) and never
-// touches the agent online registry.
+// Server hands them to the data handler. The stream is authenticated by the
+// registration handshake (join token plus the connection-level client
+// certificate) and never touches the agent online registry.
 //
 // A rejected payload only drops that payload: the stream stays open and the
 // agent may continue pushing.
@@ -418,14 +513,17 @@ func (s *ServerTunnel) SetDataHandler(h DataHandler) {
 	s.dataHandler = h
 }
 
-func (s *ServerTunnel) validJoinToken(token string) bool {
+func (s *ServerTunnel) validJoinToken(agentID, token string) bool {
 	if s.joinToken == "" {
 		return s.allowAnonymous
 	}
-	if len(token) != len(s.joinToken) {
-		return false
+	if len(token) == len(s.joinToken) && subtle.ConstantTimeCompare([]byte(token), []byte(s.joinToken)) == 1 {
+		return true
 	}
-	return subtle.ConstantTimeCompare([]byte(token), []byte(s.joinToken)) == 1
+	if s.tokenValidator != nil {
+		return s.tokenValidator(agentID, token)
+	}
+	return false
 }
 
 // Call dispatches an RPC call to an agent and waits for the response.
@@ -448,7 +546,7 @@ func (s *ServerTunnel) Call(ctx context.Context, agentID string, method string, 
 		return &AgentOfflineError{AgentID: agentID}
 	}
 
-	pc := &pendingCall{replyChan: make(chan *Frame, 1)}
+	pc := &pendingCall{agentID: agentID, replyChan: make(chan *Frame, 1)}
 	s.pending.Store(id, pc)
 	defer s.pending.Delete(id)
 
@@ -487,7 +585,7 @@ func (s *ServerTunnel) StreamCall(ctx context.Context, agentID string, method st
 		return nil, &AgentOfflineError{AgentID: agentID}
 	}
 
-	ps := &pendingStream{chunkChan: make(chan *Frame, 64)}
+	ps := &pendingStream{agentID: agentID, chunkChan: make(chan *Frame, 64)}
 	s.streams.Store(id, ps)
 	// Clean up stream entry when context is cancelled
 	go func() {
@@ -556,6 +654,21 @@ type AgentUnauthorizedError struct {
 
 func (e *AgentUnauthorizedError) Error() string {
 	return "agent " + e.AgentID + " is unauthorized"
+}
+
+// AgentAdmissionError is returned when the edition admission policy rejects a
+// registration that otherwise passed join-token authentication.
+type AgentAdmissionError struct {
+	AgentID string
+	Err     error
+}
+
+func (e *AgentAdmissionError) Error() string {
+	return "agent " + e.AgentID + " admission rejected: " + e.Err.Error()
+}
+
+func (e *AgentAdmissionError) Unwrap() error {
+	return e.Err
 }
 
 // DuplicateAgentError is returned when an Agent ID is already connected.

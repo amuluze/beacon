@@ -78,6 +78,8 @@ function openDetail() {
 
 <style scoped lang="scss">
 .am-version-trigger {
+  font-size: var(--am-font-sm);
+  font-weight: 600;
   display: inline-flex;
   align-items: center;
   justify-content: center;

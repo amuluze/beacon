@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import type { UserDeleteArgs } from '@/interface/account.ts'
 import { deleteUser } from '@/api/account'
-import { useI18n } from 'vue-i18n'
+import ConfirmDialog from '@/components/ConfirmDialog/index.vue'
 
 const props = defineProps<{
   visible: boolean
@@ -26,40 +26,31 @@ const dialogVisible = computed<boolean>({
     }
   },
 })
-// * 用户删除
-const userDeleteLoading = shallowRef(false)
+
+const dialogRef = ref<InstanceType<typeof ConfirmDialog> | null>(null)
+
+// 删除用户属危险操作：统一走 ConfirmDialog 的 danger 确认键（§11.2、稿面 Confirm Delete Dialog）。
 async function confirmDelete() {
-  userDeleteLoading.value = true
-  try {
-    const params: UserDeleteArgs = {
-      ids: props.ids,
-    }
-    await deleteUser(params)
-    dialogVisible.value = false
-    await props.update?.()
+  const params: UserDeleteArgs = {
+    ids: props.ids,
   }
-  catch {
-    // 请求拦截器负责展示服务端错误；保留确认弹窗供管理员重试。
-  }
-  finally {
-    userDeleteLoading.value = false
-  }
+  await deleteUser(params)
 }
 
-const { t } = useI18n()
+async function handleResolved() {
+  dialogRef.value?.close()
+  await props.update?.()
+}
 </script>
 
 <template>
-    <el-dialog v-model="dialogVisible" :title="t(props.title as string)" width="480px" draggable>
-        <span>{{ t('account.deleteAccountConfirm') }}</span>
-        <template #footer>
-            <span class="dialog-footer">
-                <el-button @click="dialogVisible = false">{{ t('account.cancel') }}</el-button>
-                <el-button :loading="userDeleteLoading" type="primary" @click="confirmDelete">{{ t('account.confirm') }}</el-button>
-            </span>
-        </template>
-    </el-dialog>
+    <ConfirmDialog
+        ref="dialogRef"
+        v-model:visible="dialogVisible"
+        :title="props.title"
+        message="account.deleteAccountConfirm"
+        confirmation
+        :confirm-action="confirmDelete"
+        @resolved="handleResolved"
+    />
 </template>
-
-<style scoped lang="scss">
-</style>

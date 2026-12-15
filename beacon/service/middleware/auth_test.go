@@ -6,6 +6,7 @@ import (
 	"io"
 	"net/http"
 	"net/http/httptest"
+	"path/filepath"
 	"testing"
 
 	"beacon/pkg/auth"
@@ -13,6 +14,7 @@ import (
 	"beacon/pkg/contextx"
 	"beacon/service/testutil"
 
+	"github.com/casbin/casbin/v2"
 	"github.com/gofiber/fiber/v2"
 )
 
@@ -51,7 +53,7 @@ func TestWebSocketUserAuthMiddlewareUsesCookieAndCarriesIdentity(t *testing.T) {
 	auther := &websocketTestAuth{}
 	manager := authcookie.NewManager(false, 60, 120)
 	app := fiber.New()
-	app.Use(WebSocketUserAuthMiddleware(auther, manager))
+	app.Use(WebSocketUserAuthMiddleware(auther, manager, nil, nil))
 	app.Get("/ws/terminal", func(c *fiber.Ctx) error {
 		if got := contextx.FromUserID(c.UserContext()); got != "user-1" {
 			t.Fatalf("user id in context = %q, want user-1", got)
@@ -95,7 +97,7 @@ func TestWebSocketUserAuthMiddlewareRejectsMissingCookieOrCrossOrigin(t *testing
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			app := fiber.New()
-			app.Use(WebSocketUserAuthMiddleware(&websocketTestAuth{}, authcookie.NewManager(false, 60, 120)))
+			app.Use(WebSocketUserAuthMiddleware(&websocketTestAuth{}, authcookie.NewManager(false, 60, 120), nil, nil))
 			app.Get("/ws/terminal", func(c *fiber.Ctx) error {
 				return c.SendStatus(fiber.StatusNoContent)
 			})
@@ -317,4 +319,116 @@ func readTestBody(t *testing.T, resp *http.Response) string {
 		t.Fatalf("read body: %v", err)
 	}
 	return string(body)
+}
+
+func webSocketHandshake(t *testing.T, app *fiber.App, path string, accessToken string) int {
+	t.Helper()
+	req := httptest.NewRequest(fiber.MethodGet, "http://example.com"+path, nil)
+	req.Header.Set(fiber.HeaderOrigin, "http://example.com")
+	if accessToken != "" {
+		req.AddCookie(&http.Cookie{Name: authcookie.AccessCookieName, Value: accessToken})
+	}
+	resp, err := app.Test(req)
+	if err != nil {
+		t.Fatalf("websocket handshake %s failed: %v", path, err)
+	}
+	defer resp.Body.Close()
+	return resp.StatusCode
+}
+
+func newWebSocketTestEnforcer(t *testing.T) *casbin.SyncedEnforcer {
+	t.Helper()
+	enforcer, err := casbin.NewSyncedEnforcer(filepath.Join("..", "..", "configs", "model.conf"))
+	if err != nil {
+		t.Fatalf("create Casbin enforcer: %v", err)
+	}
+	return enforcer
+}
+
+func TestWebSocketUserAuthMiddlewareChecksPasswordState(t *testing.T) {
+	for _, tc := range []struct {
+		name    string
+		checker PasswordChangeChecker
+		want    int
+	}{
+		{name: "mandatory password change", checker: passwordChangeCheckerStub{mustChange: true}, want: fiber.StatusForbidden},
+		{name: "state lookup failure", checker: passwordChangeCheckerStub{err: errors.New("database secret detail")}, want: fiber.StatusInternalServerError},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			app := fiber.New()
+			app.Use(WebSocketUserAuthMiddleware(&websocketTestAuth{}, authcookie.NewManager(false, 60, 120), tc.checker, nil))
+			app.Get("/ws/terminal", func(c *fiber.Ctx) error { return c.SendStatus(fiber.StatusNoContent) })
+
+			if status := webSocketHandshake(t, app, "/ws/terminal", "access-token"); status != tc.want {
+				t.Fatalf("status = %d, want %d", status, tc.want)
+			}
+		})
+	}
+}
+
+func TestOptionalWebSocketUserAuthMiddlewareChecksSessionsOnly(t *testing.T) {
+	for _, tc := range []struct {
+		name    string
+		checker PasswordChangeChecker
+		want    int
+	}{
+		{name: "mandatory password change", checker: passwordChangeCheckerStub{mustChange: true}, want: fiber.StatusForbidden},
+		{name: "state lookup failure", checker: passwordChangeCheckerStub{err: errors.New("database secret detail")}, want: fiber.StatusInternalServerError},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			app := fiber.New()
+			app.Use(OptionalWebSocketUserAuthMiddleware(&websocketTestAuth{}, authcookie.NewManager(false, 60, 120), tc.checker, nil))
+			app.Get("/ws/:id", func(c *fiber.Ctx) error { return c.SendStatus(fiber.StatusNoContent) })
+
+			if status := webSocketHandshake(t, app, "/ws/42", ""); status != fiber.StatusNoContent {
+				t.Fatalf("anonymous container log status = %d, want 204", status)
+			}
+			if status := webSocketHandshake(t, app, "/ws/42", "access-token"); status != tc.want {
+				t.Fatalf("authenticated status = %d, want %d", status, tc.want)
+			}
+		})
+	}
+}
+
+func TestWebSocketUserAuthMiddlewareEnforcesCasbin(t *testing.T) {
+	enforcer := newWebSocketTestEnforcer(t)
+	if _, err := enforcer.AddGroupingPolicy("user-1", "normal"); err != nil {
+		t.Fatalf("seed grouping policy: %v", err)
+	}
+	for _, resource := range []string{"/ws/terminal", "/ws/:id"} {
+		if _, err := enforcer.AddPolicy("normal", resource, fiber.MethodGet); err != nil {
+			t.Fatalf("seed %s policy: %v", resource, err)
+		}
+	}
+
+	wsAuth := WebSocketUserAuthMiddleware(&websocketTestAuth{}, authcookie.NewManager(false, 60, 120), nil, enforcer)
+	app := fiber.New()
+	app.Get("/ws/admin", wsAuth, func(c *fiber.Ctx) error { return c.SendStatus(fiber.StatusNoContent) })
+	app.Get("/ws/terminal", wsAuth, func(c *fiber.Ctx) error { return c.SendStatus(fiber.StatusNoContent) })
+	app.Get("/ws/:id", wsAuth, func(c *fiber.Ctx) error { return c.SendStatus(fiber.StatusNoContent) })
+
+	if status := webSocketHandshake(t, app, "/ws/terminal", "access-token"); status != fiber.StatusNoContent {
+		t.Fatalf("allowed terminal status = %d, want 204", status)
+	}
+	// 动态日志路由按注册路径 /ws/:id 授权，容器 ID 不应导致策略失配。
+	if status := webSocketHandshake(t, app, "/ws/42", "access-token"); status != fiber.StatusNoContent {
+		t.Fatalf("allowed container log status = %d, want 204", status)
+	}
+	if status := webSocketHandshake(t, app, "/ws/admin", "access-token"); status != fiber.StatusForbidden {
+		t.Fatalf("denied path status = %d, want 403", status)
+	}
+}
+
+func TestOptionalWebSocketUserAuthMiddlewareSkipsCasbinForAnonymousSessions(t *testing.T) {
+	// 无策略的 enforcer 会拒绝任何已登录用户；匿名会话必须在执行 Casbin 前放行。
+	wsOptional := OptionalWebSocketUserAuthMiddleware(&websocketTestAuth{}, authcookie.NewManager(false, 60, 120), nil, newWebSocketTestEnforcer(t))
+	app := fiber.New()
+	app.Get("/ws/:id", wsOptional, func(c *fiber.Ctx) error { return c.SendStatus(fiber.StatusNoContent) })
+
+	if status := webSocketHandshake(t, app, "/ws/42", ""); status != fiber.StatusNoContent {
+		t.Fatalf("anonymous container log status = %d, want 204", status)
+	}
+	if status := webSocketHandshake(t, app, "/ws/42", "access-token"); status != fiber.StatusForbidden {
+		t.Fatalf("authenticated container log status = %d, want 403", status)
+	}
 }

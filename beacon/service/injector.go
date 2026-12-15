@@ -8,6 +8,7 @@ import (
 	"fmt"
 	"log/slog"
 
+	"beacon/service/agent"
 	"beacon/service/report"
 
 	rpcSchema "common/rpc/schema"
@@ -27,10 +28,20 @@ type Injector struct {
 	Prepare       *Prepare
 	Task          *TimedTask
 	ReportService *report.Service
+	Edition       editionState
 	Logger        *logger.Logger
 }
 
-func NewInjector(app *fiber.App, router *Router, prepare *Prepare, config *Config, task *TimedTask, reportService *report.Service, logx *logger.Logger) (*Injector, error) {
+func NewInjector(app *fiber.App, router *Router, prepare *Prepare, config *Config, task *TimedTask, reportService *report.Service, agentService *agent.Service, edition editionState, logx *logger.Logger) (*Injector, error) {
+	// 上报端点接受静态安装令牌或按 Agent 派生的节点令牌；安装配置不再
+	// 下发全局静态令牌。新旧 Agent 在同一端点并存。
+	reportService.SetTokenValidator(func(agentID, token string) bool {
+		return validAgentToken(config.AgentInstall.Token, agentTokenPurposeReport, agentID, token)
+	})
+	if agentService != nil {
+		reportService.SetAdmission(agentService.AdmitReport)
+	}
+
 	// Monitoring batches are pushed over the control-connection data stream
 	// (same connection as the control channel, separate stream). The HTTP
 	// report endpoint stays available as a compatibility fallback.
@@ -50,6 +61,7 @@ func NewInjector(app *fiber.App, router *Router, prepare *Prepare, config *Confi
 		Prepare:       prepare,
 		Task:          task,
 		ReportService: reportService,
+		Edition:       edition,
 		Logger:        logx,
 	}, nil
 }

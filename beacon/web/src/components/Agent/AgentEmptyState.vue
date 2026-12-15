@@ -9,12 +9,14 @@ interface Props {
   minHeight?: string
   showRefresh?: boolean
   showInstall?: boolean
+  refreshChip?: boolean
 }
 
 const props = withDefaults(defineProps<Props>(), {
   minHeight: '320px',
   showRefresh: true,
   showInstall: true,
+  refreshChip: false,
 })
 
 const emit = defineEmits<{
@@ -44,7 +46,7 @@ const installVisible = ref(false)
                     <svg-icon icon-class="download" />
                     {{ t('agent.installAction') }}
                 </el-button>
-                <el-button v-if="showRefresh" type="primary" @click="emit('refresh')">
+                <el-button v-if="showRefresh" :class="{ 'agent-empty-state__refresh--chip': refreshChip }" @click="emit('refresh')">
                     <svg-icon icon-class="update" />
                     {{ t('agent.refresh') }}
                 </el-button>
@@ -55,6 +57,17 @@ const installVisible = ref(false)
 </template>
 
 <style scoped lang="scss">
+.agent-empty-state__actions .agent-empty-state__refresh--chip {
+  height: 32px;
+  padding: 6px 14px;
+  color: var(--am-foreground-secondary);
+  background: var(--am-surface-inset);
+  border: 1px solid var(--am-border-primary);
+  border-radius: var(--am-radius-sm);
+  font-size: var(--am-font-sm);
+  font-weight: 600;
+}
+
 .agent-empty-state {
   display: flex;
   align-items: center;
@@ -63,7 +76,7 @@ const installVisible = ref(false)
   padding: var(--am-spacing-xl);
   color: var(--am-foreground-secondary);
   background: var(--am-surface-card);
-  border: 1px dashed var(--am-border-subtle);
+  border: 1px solid var(--am-border-subtle);
   border-radius: var(--am-radius-md);
   box-shadow: var(--am-shadow-subtle);
 }
@@ -84,16 +97,17 @@ const installVisible = ref(false)
   justify-content: center;
   color: var(--am-foreground-muted);
 
+  /* §7.4 状态插图档：48 */
   svg {
-    width: 28px;
-    height: 28px;
+    width: 48px;
+    height: 48px;
   }
 }
 
 .agent-empty-state__title {
   margin: 0;
   color: var(--am-foreground-primary);
-  font-size: var(--am-font-lg);
+  font-size: var(--am-font-md);
   font-weight: 600;
 }
 
@@ -109,5 +123,10 @@ const installVisible = ref(false)
   display: flex;
   align-items: center;
   gap: var(--am-spacing-sm);
+}
+.agent-empty-state__actions :deep(.el-button) {
+  padding: 8px 16px;
+  font-size: var(--am-font-md);
+  font-weight: 600;
 }
 </style>

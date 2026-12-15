@@ -70,6 +70,7 @@ func (a *AuthRepo) PassUpdate(ctx context.Context, args schema.PasswordUpdateArg
 		if err := tx.Model(&model.User{}).Where("username = ?", args.Username).Updates(map[string]any{
 			"password":             hashed,
 			"must_change_password": false,
+			"token_version":        gorm.Expr("token_version + 1"),
 		}).Error; err != nil {
 			return err
 		}

@@ -1,6 +1,7 @@
 package service
 
 import (
+	"beacon/pkg/edition"
 	"beacon/service/model"
 	"common/database"
 	"errors"
@@ -78,19 +79,65 @@ NoAuth = false
 	}
 }
 
+func TestCommunityConfigRequiresSocketTransport(t *testing.T) {
+	if edition.NewPolicy().Edition() != edition.Community {
+		t.Skip("community transport policy is only enforced by the default build")
+	}
+	const toml = `
+[Control]
+Enable = true
+
+[Control.TLS]
+Enable = true
+
+[AgentInstall]
+Enable = true
+TLSEnable = true
+`
+	_, err := NewConfig(writeConfig(t, toml))
+	if !errors.Is(err, ErrCommunitySocketRequired) {
+		t.Fatalf("NewConfig() error = %v, want ErrCommunitySocketRequired", err)
+	}
+}
+
+func TestCommunityConfigRejectsControlTLS(t *testing.T) {
+	if edition.NewPolicy().Edition() != edition.Community {
+		t.Skip("community transport policy is only enforced by the default build")
+	}
+	const toml = `
+[Control]
+Enable = true
+UnixSocket = "/app/data/control/collia.sock"
+
+[Control.TLS]
+Enable = true
+
+[AgentInstall]
+Enable = true
+ControlSocket = "/data/beacon/data/control/collia.sock"
+TLSEnable = true
+`
+	_, err := NewConfig(writeConfig(t, toml))
+	if !errors.Is(err, ErrCommunityTLSNotAllowed) {
+		t.Fatalf("NewConfig() error = %v, want ErrCommunityTLSNotAllowed", err)
+	}
+}
+
 func TestNewConfigRejectsInsecureProductionTransport(t *testing.T) {
 	const toml = `
 [App]
 Env = "production"
 
-[Control]
-Enable = true
-UnixSocket = "/app/data/control/collia.sock"
-
 [AgentInstall]
 Enable = true
-ControlSocket = "/data/beacon/data/control/collia.sock"
 PublicBaseURL = "http://beacon.example.com"
+TLSEnable = true
+
+[Control]
+Enable = true
+
+[Control.TLS]
+Enable = true
 `
 	_, err := NewConfig(writeConfig(t, toml))
 	if !errors.Is(err, ErrHTTPSPublicBaseURLRequired) {
@@ -103,15 +150,15 @@ func TestNewConfig_EnvOverridesJoinToken(t *testing.T) {
 	const toml = `
 [Control]
 Enable = true
+Address = "0.0.0.0:8081"
 UnixSocket = "/app/data/control/collia.sock"
 JoinToken = "from-file"
 
 [AgentInstall]
-Enable = true
 ControlSocket = "/data/beacon/data/control/collia.sock"
 `
-
 	t.Setenv("BEACON_CONTROL_JOINTOKEN", "from-env")
+
 	cfg, err := NewConfig(writeConfig(t, toml))
 	if err != nil {
 		t.Fatalf("NewConfig: %v", err)
@@ -135,7 +182,7 @@ SSLMode = ""
 
 [Control]
 Enable = true
-UnixSocket = "from-file/control.sock"
+Address = "0.0.0.0:8081"
 JoinToken = ""
 
 [AgentInstall]
@@ -143,7 +190,9 @@ Enable = true
 Token = ""
 PublicBaseURL = ""
 PackageDir = "/app/downloads/collia"
-ControlSocket = "from-file/control.sock"
+ControlPort = 18080
+TLSEnable = true
+CertDir = "/etc/collia/certs"
 
 [AgentUpdate]
 Enable = false
@@ -153,9 +202,13 @@ MaxConcurrent = 1
 RetryInterval = 60
 `
 	t.Setenv("BEACON_DB_NAME", "/data/beacon-prod")
+	t.Setenv("BEACON_CONTROL_ADDRESS", ":17000")
 	t.Setenv("BEACON_CONTROL_SOCKET", "/app/data/control/collia.sock")
-	t.Setenv("BEACON_PUBLIC_BASE_URL", "https://beacon.example.com")
 	t.Setenv("BEACON_AGENT_INSTALL_CONTROL_SOCKET", "/data/beacon/data/control/collia.sock")
+	t.Setenv("BEACON_CONTROL_TLS_ENABLE", "false")
+	t.Setenv("BEACON_AGENT_INSTALL_TLS_ENABLE", "false")
+	t.Setenv("BEACON_PUBLIC_BASE_URL", "https://beacon.example.com")
+	t.Setenv("BEACON_CONTROL_PORT", "17000")
 	t.Setenv("BEACON_AGENT_UPDATE_ENABLE", "true")
 	t.Setenv("BEACON_COLLIA_VERSION", "v3.0.6")
 	t.Setenv("BEACON_AGENT_UPDATE_TIMEOUT", "300")
@@ -169,14 +222,14 @@ RetryInterval = 60
 	if cfg.DB.DBName != "/data/beacon-prod" {
 		t.Fatalf("expected DB.DBName overridden by env, got %q", cfg.DB.DBName)
 	}
-	if cfg.Control.UnixSocket != "/app/data/control/collia.sock" {
-		t.Fatalf("expected Control.UnixSocket overridden by env, got %q", cfg.Control.UnixSocket)
+	if cfg.Control.Address != ":17000" {
+		t.Fatalf("expected Control.Address overridden by env, got %q", cfg.Control.Address)
 	}
 	if cfg.AgentInstall.PublicBaseURL != "https://beacon.example.com" {
 		t.Fatalf("expected AgentInstall.PublicBaseURL overridden by env, got %q", cfg.AgentInstall.PublicBaseURL)
 	}
-	if cfg.AgentInstall.ControlSocket != "/data/beacon/data/control/collia.sock" {
-		t.Fatalf("expected AgentInstall.ControlSocket overridden by env, got %q", cfg.AgentInstall.ControlSocket)
+	if cfg.AgentInstall.ControlPort != 17000 {
+		t.Fatalf("expected AgentInstall.ControlPort overridden by env, got %d", cfg.AgentInstall.ControlPort)
 	}
 	if !cfg.AgentUpdate.Enable || cfg.AgentUpdate.TargetVersion != "v3.0.6" {
 		t.Fatalf("expected AgentUpdate target enabled at v3.0.6, got %#v", cfg.AgentUpdate)
@@ -479,21 +532,26 @@ func TestNewDBPostgresTLSIntegration(t *testing.T) {
 }
 
 // TestNewConfig_ControlUnixSocketEnv 验证单机模式的环境变量覆盖：
-// 监听路径与下发路径均可由 BEACON_* 注入。
+// 监听路径、下发路径与两个 TLS 开关均可由 BEACON_* 注入。
 func TestNewConfig_ControlUnixSocketEnv(t *testing.T) {
 	const toml = `
 [Control]
 Enable = true
-UnixSocket = "from-file/control.sock"
+Address = ":17000"
 JoinToken = "join-token-value"
+
+[Control.TLS]
+Enable = true
 
 [AgentInstall]
 Enable = true
 Token = "install-token"
-ControlSocket = "from-file/control.sock"
+TLSEnable = true
 `
 	t.Setenv("BEACON_CONTROL_SOCKET", "/app/data/control/collia.sock")
 	t.Setenv("BEACON_AGENT_INSTALL_CONTROL_SOCKET", "/data/beacon/data/control/collia.sock")
+	t.Setenv("BEACON_CONTROL_TLS_ENABLE", "false")
+	t.Setenv("BEACON_AGENT_INSTALL_TLS_ENABLE", "false")
 
 	cfg, err := NewConfig(writeConfig(t, toml))
 	if err != nil {
@@ -505,28 +563,31 @@ ControlSocket = "from-file/control.sock"
 	if cfg.AgentInstall.ControlSocket != "/data/beacon/data/control/collia.sock" {
 		t.Fatalf("AgentInstall.ControlSocket = %q", cfg.AgentInstall.ControlSocket)
 	}
+	if cfg.Control.TLS.Enable || cfg.AgentInstall.TLSEnable {
+		t.Fatalf("TLS env overrides not applied: control=%v agent=%v", cfg.Control.TLS.Enable, cfg.AgentInstall.TLSEnable)
+	}
 }
 
-// TestValidateTransportSecurityRequiresUnixSocketInProduction 验证单机模式
-// 在生产环境要求成对声明监听与下发 Socket，缺失即拒绝启动。
-func TestValidateTransportSecurityRequiresUnixSocketInProduction(t *testing.T) {
+// TestValidateTransportSecurityAllowsUnixSocketInProduction 验证单机模式
+// 生产环境可用 UDS 替代 mTLS；切回 TCP 后仍强制 TLS 与 Agent 证书。
+func TestValidateTransportSecurityAllowsUnixSocketInProduction(t *testing.T) {
 	config := &Config{
 		App:          App{Env: productionEnv},
-		Control:      Control{Enable: true, UnixSocket: "/app/data/control/collia.sock"},
-		AgentInstall: AgentInstall{Enable: true, PublicBaseURL: "https://beacon.example.com", ControlSocket: "/data/beacon/data/control/collia.sock"},
+		Control:      Control{Enable: true, UnixSocket: "/app/data/control/collia.sock", TLS: ControlTLS{Enable: false}},
+		AgentInstall: AgentInstall{Enable: true, PublicBaseURL: "https://beacon.example.com", ControlSocket: "/data/beacon/data/control/collia.sock", TLSEnable: false},
 	}
 	if err := validateTransportSecurity(config); err != nil {
-		t.Fatalf("paired unix socket config must be allowed in production: %v", err)
+		t.Fatalf("unix socket mode must be allowed in production: %v", err)
 	}
 
 	config.Control.UnixSocket = ""
-	if err := validateTransportSecurity(config); !errors.Is(err, ErrControlSocketRequired) {
-		t.Fatalf("missing listen socket error = %v, want ErrControlSocketRequired", err)
-	}
-	config.Control.UnixSocket = "/app/data/control/collia.sock"
 	config.AgentInstall.ControlSocket = ""
-	if err := validateTransportSecurity(config); !errors.Is(err, ErrInstallSocketRequired) {
-		t.Fatalf("missing advertised socket error = %v, want ErrInstallSocketRequired", err)
+	if err := validateTransportSecurity(config); !errors.Is(err, ErrControlTLSRequired) {
+		t.Fatalf("tcp mode must still require control TLS, got %v", err)
+	}
+	config.Control.TLS.Enable = true
+	if err := validateTransportSecurity(config); !errors.Is(err, ErrAgentTLSRequired) {
+		t.Fatalf("tcp mode must still require agent certificates, got %v", err)
 	}
 }
 
@@ -547,6 +608,27 @@ func TestValidateTransportSecurityRejectsUnpairedUnixSocket(t *testing.T) {
 	}
 	if err := validateTransportSecurity(paired); err != nil {
 		t.Fatalf("paired socket config rejected: %v", err)
+	}
+}
+
+// TestNewConfigValidatesAgentUpdatePublicKey 验证格式错误的发布公钥在启动期
+// 即被拒绝，而不是写进 Agent 安装配置后才导致 Agent 启动失败。
+func TestNewConfigValidatesAgentUpdatePublicKey(t *testing.T) {
+	const invalid = `
+[AgentUpdate]
+PublicKey = "not-base64!!!"
+`
+	if _, err := NewConfig(writeConfig(t, invalid)); err == nil {
+		t.Fatal("invalid AgentUpdate.PublicKey must fail startup")
+	}
+
+	// 32 字节零值公钥的合法 base64；只验证格式，不验证签名有效性。
+	const valid = `
+[AgentUpdate]
+PublicKey = "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA="
+`
+	if _, err := NewConfig(writeConfig(t, valid)); err != nil {
+		t.Fatalf("valid AgentUpdate.PublicKey rejected: %v", err)
 	}
 }
 

@@ -103,7 +103,9 @@ const updatedAt = computed(() => (props.lastUpdated ? dayjs(props.lastUpdated).f
 
   :deep(.el-select__wrapper) {
     height: 32px;
-    padding: 0 10px;
+    padding: 0 12px;
+    color: var(--am-foreground-primary);
+    font-size: var(--am-font-sm);
     background: var(--am-surface-inset);
     border-radius: var(--am-radius-sm);
     box-shadow: 0 0 0 1px var(--am-border-primary) inset;

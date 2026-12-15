@@ -29,7 +29,7 @@ export interface ConfirmCommandOptions {
     i18nPrefix?: string
     // Optional header badge icon; omitted for plain confirmations (draft: 删除确认无图标块).
     badge?: Component
-    // Optional width override; defaults to the 480 rung of DESIGN.md §11.1.
+    // Optional width override; defaults to the 480 rung of beacon/web/DESIGN.md §11.1.
     width?: string
     action: (id?: string) => Promise<unknown> | unknown
     // Optional refresh callback, triggered after the action settles (success or failure).
@@ -61,6 +61,7 @@ export function useConfirmCommand(options: ConfirmCommandOptions) {
         const container = document.createElement('div')
         document.body.appendChild(container)
         let closed = false
+        let vnode: VNode
         const closeCurrent = () => {
             if (closed)
                 return
@@ -68,7 +69,7 @@ export function useConfirmCommand(options: ConfirmCommandOptions) {
             cleanup({ vnode, container })
         }
 
-        const vnode = createVNode(ConfirmDialog, {
+        vnode = createVNode(ConfirmDialog, {
             'visible': true,
             'title': options.title,
             'badge': options.badge,

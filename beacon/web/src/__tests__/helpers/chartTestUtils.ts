@@ -6,7 +6,7 @@
 import { defineComponent } from 'vue'
 import { vi } from 'vitest'
 
-/** 与 DESIGN.md §5.1 chart-1..chart-6 对应的固定色值，用于断言序列色来源。 */
+/** 与 beacon/web/DESIGN.md §5.1 chart-1..chart-6 对应的固定色值，用于断言序列色来源。 */
 export const CHART_TOKEN_VALUES: Record<string, string> = {
     '--am-chart-1': '#0A7C79',
     '--am-chart-2': '#4FB8B4',

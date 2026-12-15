@@ -65,7 +65,7 @@
 
 测试库存按Git可见且实际存在的 `*_test.go`、`*.test.ts`、`*.spec.ts` 文件统计并完整展开；门禁自身的Ruby回归由 `ruby scripts/doc-check-test.rb` 独立运行，不计入此Go/TypeScript库存。Domain Spec 中的验收方式不代表测试已经证明整个约束成立。
 
-- Test files discovered: 156
+- Test files discovered: 173
 
 <!-- test-inventory:start -->
 - `beacon/pkg/auth/jwtauth/auth_test.go`
@@ -74,6 +74,7 @@
 - `beacon/pkg/auth/password_test.go`
 - `beacon/pkg/authcookie/manager_test.go`
 - `beacon/pkg/contextx/contextx_test.go`
+- `beacon/pkg/edition/edition_test.go`
 - `beacon/pkg/errors/errors_test.go`
 - `beacon/pkg/fiberx/fiberx_test.go`
 - `beacon/pkg/fiberx/transport_test.go`
@@ -96,24 +97,32 @@
 - `beacon/service/auth/api/auth_test.go`
 - `beacon/service/auth/repository/auth_test.go`
 - `beacon/service/auth/service/auth_test.go`
+- `beacon/service/certmanager_test.go`
 - `beacon/service/config_test.go`
+- `beacon/service/config_community_test.go`
 - `beacon/service/container/api/container_test.go`
 - `beacon/service/container/repository/container_test.go`
 - `beacon/service/container/service/container_test.go`
 - `beacon/service/data_encryption_test.go`
+- `beacon/service/dingtalk/api/dingtalk_test.go`
 - `beacon/service/dingtalk/client/client_test.go`
 - `beacon/service/dingtalk/repository/dingtalk_test.go`
 - `beacon/service/dingtalk/service/dingtalk_test.go`
 - `beacon/service/doc_routes_test.go`
+- `beacon/service/feishu/api/feishu_test.go`
 - `beacon/service/feishu/client/client_test.go`
 - `beacon/service/feishu/repository/feishu_test.go`
 - `beacon/service/feishu/service/feishu_test.go`
 - `beacon/service/health/api/health_test.go`
+- `beacon/service/host/api/host_test.go`
 - `beacon/service/host/repository/host_test.go`
+- `beacon/service/host/service/host_extended_test.go`
 - `beacon/service/host/service/host_test.go`
 - `beacon/service/install_report_test.go`
+- `beacon/service/mail/api/mail_test.go`
 - `beacon/service/mail/repository/mail_test.go`
 - `beacon/service/mail/service/mail_test.go`
+- `beacon/service/middleware/anonymous_read_test.go`
 - `beacon/service/middleware/auth_test.go`
 - `beacon/service/middleware/panic_test.go`
 - `beacon/service/middleware/ratelimit_test.go`
@@ -130,6 +139,9 @@
 - `beacon/service/schema/account_test.go`
 - `beacon/service/schema/alarm_test.go`
 - `beacon/service/schema/container_test.go`
+- `beacon/service/schema/time_range_test.go`
+- `beacon/service/server_test.go`
+- `beacon/service/system/api/system_test.go`
 - `beacon/service/system_version_test.go`
 - `beacon/service/task/cleanup_test.go`
 - `beacon/service/task/task_test.go`
@@ -138,6 +150,7 @@
 - `beacon/service/transport_security_test.go`
 - `beacon/service/tunnel_report_test.go`
 - `beacon/service/version_check_test.go`
+- `beacon/service/wecom/api/wecom_test.go`
 - `beacon/service/wecom/client/client_test.go`
 - `beacon/service/wecom/repository/wecom_test.go`
 - `beacon/service/wecom/service/wecom_test.go`
@@ -177,6 +190,7 @@
 - `beacon/web/src/views/container/components/BatchActionBar.test.ts`
 - `beacon/web/src/views/container/container/containerForm.test.ts`
 - `beacon/web/src/views/container/container/containerProtection.test.ts`
+- `beacon/web/src/views/container/image/components/PruneImage.test.ts`
 - `beacon/web/src/views/container/index.test.ts`
 - `beacon/web/src/views/login/index.test.ts`
 - `beacon/web/src/views/monitor/container/index.test.ts`
@@ -203,6 +217,7 @@
 - `collia/service/rpc/lifecycle_test.go`
 - `collia/service/rpc/terminal_test.go`
 - `collia/service/task/host_test.go`
+- `collia/service/task/task_test.go`
 - `collia/service/task_test.go`
 - `collia/service/transport_security_test.go`
 - `common/database/db_log_test.go`
@@ -223,6 +238,8 @@
 - `common/rpc/tunnel/unix_socket_test.go`
 - `common/timex/ticker_test.go`
 - `common/timex/timex_test.go`
+- `common/transport/tlsconfig/generate_test.go`
+- `common/transport/tlsconfig/tlsconfig_test.go`
 - `scripts/doc-schema/main_test.go`
 <!-- test-inventory:end -->
 
@@ -297,14 +314,14 @@
 | I018 | `beacon/web/src/views/monitor/container/index.test.ts::keeps high-cardinality legends scrollable without duplicating them inside charts` | 高基数图例滚动、内部图例关闭及系列保留 | 部分覆盖 | 真实浏览器长名称提示及小屏布局需视觉验收 |
 | I019 | `beacon/service/report/handler_test.go::TestHandleReport_RejectsInvalidToken` | 错误Token拒绝 | 部分覆盖 | 恒定时间原语审查及时间差实验未覆盖 |
 | I020 | `collia/service/report/client_test.go::TestPushRejectsTokenOverHTTPBeforeNetwork` | HTTP目标发送前拒绝 | 部分覆盖 | userinfo地址需独立用例 |
-| I021 | `collia/service/report_tls_test.go::TestBuildReportTLSConfigUsesSystemTrustOnly`；`collia/service/report_tls_test.go::TestReportClientRejectsUntrustedSelfSignedCert` | 上报 TLS 使用系统信任库、不跳过校验且拒绝不受信自签证书 | 部分覆盖 | 受信私有 CA 导入系统信任库后的端到端上报需部署验收 |
+| I021 | `collia/service/report_tls_test.go::TestBuildReportTLSConfigDoesNotPinControlPlaneServerName`；`collia/service/report_tls_test.go::TestReportClientPushesToHTTPSEndpointWithControlPlaneCA` | 上报 TLS 使用系统信任库、不跳过校验且拒绝不受信自签证书 | 部分覆盖 | 受信私有 CA 导入系统信任库后的端到端上报需部署验收 |
 | I022 | `beacon/service/health/api/health_test.go::TestLiveness_Always200`；`beacon/service/health/api/health_test.go::TestReadiness_DBError_Returns503`；`beacon/service/health/api/health_test.go::TestReadiness_DBSuccess_TunnelQueried` | 存活独立于DB、就绪反映DB | 部分覆盖 | 数据库故障恢复时序需集成验证 |
 | I023 | `beacon/service/middleware/ratelimit_test.go::TestGlobalRateLimitMiddleware_SkipsStaticAndAuth` | 全局限流跳过登录类端点（登录限流由 router 内联承担） | 部分覆盖 | 登录超限与上报按 Agent 限流需独立集成测试 |
 | I024 | `common/rpc/tunnel/server_test.go::TestServerTunnel_StreamCall_CtxCancelReleasesStream`；`beacon/service/terminal/bridge_test.go::TestBridgeWriteTimeoutDefaultsToGuard` | 流取消释放及写超时兜底 | 部分覆盖 | 半开TCP、超龄与空闲回收需负载实验 |
 | I025 | `beacon/service/app_test.go::TestFiberTimeoutsRespectConfig`；`beacon/service/app_test.go::TestFiberBodyLimitReduced` | 连接超时与请求体上限配置 | 部分覆盖 | 真实慢速请求及超限请求需网络测试 |
 | I026 | `beacon/service/audit/repository/audit_test.go::TestAuditQueryFiltersByAgentID`；`beacon/service/task/task_test.go::TestCPUAlarmRecoversAfterMetricDrops` | 审计按 Agent 筛选；告警系统审计携带 AgentID 与粒度键 Object | 部分覆盖 | 启停删除审计的对象及 Agent 内容需端到端验证 |
 | I027 | `beacon/service/task/cleanup_test.go::TestCleanupDeletesExpiredAudit`；`beacon/service/task/cleanup_test.go::TestCleanupUsesSeparateRetentionForAuditAndTimeSeries` | 审计按独立保留期清理 | 部分覆盖 | 定时任务调度需部署验收 |
-| I028 | `collia/service/report_tls_test.go::TestBuildReportTLSConfigUsesSystemTrustOnly` | 空控制配置下上报 TLS 使用系统信任库，无控制证书或 ServerName 耦合 | 部分覆盖 | 真实安装配置中的控制面与 Web TLS 解耦需持续代码审查 |
+| I028 | `collia/service/report_tls_test.go::TestBuildReportTLSConfigDoesNotPinControlPlaneServerName` | 空控制配置下上报 TLS 使用系统信任库，无控制证书或 ServerName 耦合 | 部分覆盖 | 真实安装配置中的控制面与 Web TLS 解耦需持续代码审查 |
 | I029 | `common/rpc/tunnel/data_stream_test.go::TestServerTunnel_DataStream_DoesNotRegisterAgent`；`common/rpc/tunnel/data_stream_test.go::TestServerTunnel_DataStream_RejectsBadToken`；`common/rpc/tunnel/data_stream_test.go::TestServerTunnel_DataRegistrationPayloadCarriesRole` | 数据流角色注册、JoinToken 拒绝、不写在线表且不触发生命周期回调 | 部分覆盖 | 真实 Agent 与 Server 同连接双流的端到端联测待执行 |
 | I030 | `beacon/service/tunnel_report_test.go::TestTunnelReportHandler_StoresBatch`；`beacon/service/tunnel_report_test.go::TestTunnelReportHandler_RejectsAgentIDMismatch` | 隧道批次入库与身份不一致拒绝 | 部分覆盖 | 真实隧道上的批次投递待部署环境验收 |
 | I031 | `collia/service/report_channel_test.go::TestPushReport_UsesTunnelDataStream`；`collia/service/report_channel_test.go::TestPushReport_FallsBackToHTTPWhenDataStreamUnavailable`；`collia/service/report_channel_test.go::TestPushReport_FallsBackToHTTPWhenTunnelPushFails`；`collia/service/report_channel_test.go::TestPushReport_DropsBatchWhenNoChannelAvailable` | 隧道优先、失败回落、丢弃不排队 | 部分覆盖 | 断线期间的真实数据缺口与恢复待部署观察 |

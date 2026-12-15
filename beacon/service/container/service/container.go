@@ -57,7 +57,7 @@ type IContainerService interface {
 // 哨兵来自公共错误包，使 HTTP 映射层可以直接将其转为拒绝响应而不是内部故障。
 var ErrProtectedContainer = apperrors.ErrProtectedContainer
 
-// protectedContainerNames 是禁止启动、停止、重启与删除的系统容器名。
+// protectedContainerNames 是禁止更新、启动、停止、重启与删除的系统容器名。
 // 判定为服务端约束，前端禁用按钮只是呈现层保护。
 var protectedContainerNames = map[string]struct{}{
 	"beacon": {},
@@ -180,6 +180,9 @@ func (a *ContainerService) ContainerSummary(ctx context.Context, args schema.Con
 
 func (a *ContainerService) Usage(ctx context.Context, args schema.ContainerUsageArgs) (schema.ContainerUsageReply, error) {
 	var reply schema.ContainerUsageReply
+	if err := schema.ValidateUsageRange(args.StartTime, args.EndTime); err != nil {
+		return reply, err
+	}
 	reply.Names = make([]string, 0)
 	reply.CPUUsage = make(map[string][]schema.Usage)
 	reply.MemUsage = make(map[string][]schema.Usage)
@@ -251,6 +254,9 @@ func (a *ContainerService) ContainerCreate(ctx context.Context, args schema.Cont
 }
 
 func (a *ContainerService) ContainerUpdate(ctx context.Context, args schema.ContainerUpdateArgs) (schema.ContainerUpdateReply, error) {
+	if err := a.assertNotProtected(ctx, args.ContainerID); err != nil {
+		return schema.ContainerUpdateReply{}, err
+	}
 	rpcArgs := rpcSchema.ContainerUpdateArgs{
 		ContainerID:   args.ContainerID,
 		Name:          args.ContainerName,

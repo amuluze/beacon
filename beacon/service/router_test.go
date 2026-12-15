@@ -96,6 +96,18 @@ func TestNoAuthRouterIsAnonymousAndReadOnly(t *testing.T) {
 	if resp.StatusCode != fiber.StatusForbidden {
 		t.Fatalf("user_create status = %d, want 403", resp.StatusCode)
 	}
+
+	// 匿名只读不覆盖设置类读接口：账户与告警配置必须在认证前被拒绝。
+	for _, path := range []string{"/api/v1/user/user_query", "/api/v1/alarm/alarm_query", "/api/v1/audit/query"} {
+		resp, err = app.Test(httptest.NewRequest(fiber.MethodGet, path, nil))
+		if err != nil {
+			t.Fatalf("%s: %v", path, err)
+		}
+		resp.Body.Close()
+		if resp.StatusCode != fiber.StatusUnauthorized {
+			t.Fatalf("anonymous %s status = %d, want 401", path, resp.StatusCode)
+		}
+	}
 }
 
 func TestAgentUpgradeRouteIsAdminOnly(t *testing.T) {
@@ -177,5 +189,60 @@ func TestHostRoutesExcludeRemovedSystemSettingsAPI(t *testing.T) {
 		if _, ok := registered[path]; ok {
 			t.Errorf("removed system settings route %q is still registered", path)
 		}
+	}
+}
+
+func TestWebSocketRoutesAreNamedAndTerminalIsAdminOnly(t *testing.T) {
+	for _, tc := range []struct {
+		name     string
+		noAuth   bool
+		auth     bool
+		readOnly bool
+	}{
+		{name: "no auth enabled"},
+		{name: "no auth enabled read only", readOnly: true},
+		{name: "noauth deployment", noAuth: true},
+		{name: "noauth deployment with session", noAuth: true, auth: true},
+		{name: "session deployment", auth: true},
+		{name: "session deployment read only", auth: true, readOnly: true},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			cfg := &Config{}
+			cfg.App.NoAuth = tc.noAuth
+			cfg.App.ReadOnly = tc.readOnly
+			cfg.Auth.Enable = tc.auth
+			app := fiber.New()
+			router := &Router{
+				config:          cfg,
+				sessionCookies:  authcookie.NewManager(false, 60, 120),
+				loggerHandler:   NewLoggerHandler(nil),
+				terminalHandler: terminal.NewHandler(nil, nil),
+			}
+			router.registerWebSocketRoutes(app)
+
+			names := make(map[string][]string)
+			for _, route := range app.GetRoutes(true) {
+				if route.Method != fiber.MethodGet {
+					continue
+				}
+				names[route.Path] = append(names[route.Path], route.Name)
+			}
+			assertRouteName := func(path, want string) {
+				t.Helper()
+				got := names[path]
+				if len(got) != 1 || got[0] != want {
+					t.Fatalf("%s route names = %v, want [%s]", path, got, want)
+				}
+			}
+			assertRouteName("/ws/terminal", "终端会话")
+			assertRouteName("/ws/:id", "读取容器日志")
+		})
+	}
+
+	if _, ok := adminOnlyResourcesMap["终端会话"]; !ok {
+		t.Fatal("terminal websocket route must be admin-only")
+	}
+	if _, ok := adminOnlyResourcesMap["读取容器日志"]; ok {
+		t.Fatal("container log websocket route must remain readable by normal users")
 	}
 }

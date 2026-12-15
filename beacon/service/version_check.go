@@ -27,7 +27,7 @@ const (
 // 缺省 dev；为 dev 时 beacon-help 无法判定版本序，update_available 恒为 false。
 var BuildVersion = "dev"
 
-// versionCheckEndpoint 来自 beacon-help 的版本清单接口路径（version-service/service/version.go）。
+// versionCheckEndpoint 来自版本清单服务的接口路径。
 const versionCheckEndpoint = "/api/v1/version/latest"
 
 // VersionChecker 周期性向 beacon-help 询问最新版本。

@@ -1,5 +1,5 @@
 /**
- * 监控数据过期态的展示格式化（DESIGN.md §7.5）。
+ * 监控数据过期态的展示格式化（beacon/web/DESIGN.md §7.5）。
  * 单调的秒数 → 中文时长；时间戳 → 稿面「最后采样」的两种精度。
  */
 import { dayjs } from 'element-plus'

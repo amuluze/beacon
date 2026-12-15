@@ -265,6 +265,10 @@ class Request {
     async post<T>(url: string, params?: object): Promise<ResultData<T>> {
         return this.service.post(url, params, config)
     }
+
+    async delete<T>(url: string, params?: object): Promise<ResultData<T>> {
+        return this.service.delete(url, { ...config, data: params })
+    }
 }
 
 const request = new Request(config)

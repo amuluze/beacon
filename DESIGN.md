@@ -1,6 +1,6 @@
 # Beacon 设计意图文档
 
-> 本文是 Beacon **设计意图的 SSOT**。可视化载体是一份 Axiom 设计稿（格式 `ax@1.6`）：控制台稿 `.pen/beacon.ax` — 41 页。
+> 本文是 Beacon **设计意图的 SSOT**。可视化载体是外部维护的 Axiom 设计稿（格式 `ax@1.6`）：控制台稿 — 41 页。
 >
 > 该设计稿维护在本仓库之外，不随本仓库分发；本文以纯文本引用稿名与其页数，稿内字面量仍以设计源为准。
 >
@@ -12,7 +12,7 @@
 
 | 载体 | 权威范围 | 不负责 |
 |------|----------|--------|
-| `.pen/beacon.ax`（在本仓库之外维护） | 版式、间距、色值字面量、文案原文、组件几何 | 意图解释、状态机、错误语义 |
+| 控制台设计稿（在本仓库之外维护） | 版式、间距、色值字面量、文案原文、组件几何 | 意图解释、状态机、错误语义 |
 | `DESIGN.md`（本文） | 设计原则、布局与组件规范、状态模型、文案语气、无障碍与响应式要求 | 具体像素字面量（引用 token 即可）；与实现的差异见 §1「维护约定」 |
 | `.specs/domain/*.md` | 长期行为约束与不变量 | 视觉 |
 | `beacon/web` | 是否已实现、路由与接口事实 | 规范来源 |
@@ -41,7 +41,7 @@ Beacon 是 **Server-Agent 架构**的主机与 Docker 容器监控平台，由 S
 
 ## 3. 页面地图
 
-### 3.1 控制台（`.pen/beacon.ax`，41 页）
+### 3.1 控制台（控制台设计稿，41 页）
 
 稿件以 **Group 索引页** 组织：每个 Group 页是「分组标题 + 描述 + 子页清单」的目录页，本身不是产品页面。
 
@@ -83,7 +83,7 @@ Beacon 是 **Server-Agent 架构**的主机与 Docker 容器监控平台，由 S
 
 实现侧切换品牌色时必须同步 `beacon/web/src/config/theme.ts`（明暗两档，含 Element Plus 的 `--el-color-primary-light-3/5/7/8/9` 与 `--el-color-primary-dark-2` 派生色）与 `beacon/web/src/styles/element.scss` 的 `:root` 默认值；只改 `--el-color-primary` 会让 hover 与浅底仍停留在旧色。
 
-### 5.1 控制台 token（49 个，取值来自控制台设计稿 `.pen/beacon.ax`；该稿维护在本仓库之外，不随本仓库分发）
+### 5.1 控制台 token（49 个，取值来自控制台设计稿；该稿维护在本仓库之外，不随本仓库分发）
 
 命名规则：`<族>-<语义>`，族为 `surface / foreground / border / accent / chart / font / spacing / radius / brand / overlay`。
 
@@ -583,7 +583,7 @@ Button（Primary / Secondary / Danger / Ghost，MD / SM）、FormField（标签 
 
 ## 15. 变更治理与视觉验收
 
-**改稿流程**：改控制台设计稿（`.pen/beacon.ax`，在本仓库之外）→ 回写本文对应章节 → 实现对齐 → 视觉验收 → 若行为变更则同步 `.specs/domain/`。
+**改稿流程**：改控制台设计稿（在本仓库之外）→ 回写本文对应章节 → 实现对齐 → 视觉验收 → 若行为变更则同步 `.specs/domain/`。
 
 **新增页面的最低要求**：必须落在既有分组内；必须复用既有 token 与组件几何；必须补齐空态、加载态、错误态；必须在本文的页面地图中登记。
 

@@ -5,6 +5,7 @@ package tunnel
 
 import (
 	"context"
+	"crypto/tls"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -15,6 +16,7 @@ import (
 	"time"
 
 	"google.golang.org/grpc"
+	"google.golang.org/grpc/credentials"
 	"google.golang.org/grpc/credentials/insecure"
 	"google.golang.org/grpc/keepalive"
 )
@@ -41,6 +43,7 @@ type AgentTunnel struct {
 	client     ReverseTunnelClient
 	stream     grpc.BidiStreamingClient[Frame, Frame]
 	dataStream grpc.BidiStreamingClient[Frame, Frame]
+	tlsConfig  *tls.Config
 
 	mu          sync.Mutex
 	sendMu      sync.Mutex
@@ -88,8 +91,8 @@ func (a *AgentTunnel) registrationPayload() RegistrationPayload {
 }
 
 // dataRegistrationPayload builds the registration payload for the data stream.
-// The data stream shares the authenticated Agent identity and Unix Socket
-// connection with the control stream but is registered with the data role so
+// The data stream shares the connection (and thus the client certificate
+// identity) with the control stream but is registered with the data role so
 // the Server does not register a second online session for this agent.
 func (a *AgentTunnel) dataRegistrationPayload() RegistrationPayload {
 	payload := a.registrationPayload()
@@ -131,8 +134,8 @@ func (a *AgentTunnel) PushData(method string, payload []byte) error {
 
 // openDataStream opens the push-only stream on the already established
 // connection. The Server multiplexes both streams over the same HTTP/2
-// connection, so they share the Unix Socket transport and explicitly
-// registered Agent identity while control calls remain independent.
+// connection, so the node certificate identity is shared and control calls
+// are not blocked by monitoring payloads.
 func (a *AgentTunnel) openDataStream(ctx context.Context, client ReverseTunnelClient) error {
 	stream, err := client.Tunnel(ctx)
 	if err != nil {
@@ -168,6 +171,11 @@ func (a *AgentTunnel) openDataStream(ctx context.Context, client ReverseTunnelCl
 	return nil
 }
 
+// SetTLSConfig configures optional TLS credentials for the gRPC client.
+func (a *AgentTunnel) SetTLSConfig(cfg *tls.Config) {
+	a.tlsConfig = cfg
+}
+
 // SetHandler registers the RPC handler for incoming requests.
 func (a *AgentTunnel) SetHandler(h Handler) {
 	a.mu.Lock()
@@ -175,18 +183,18 @@ func (a *AgentTunnel) SetHandler(h Handler) {
 	a.handler = h
 }
 
-// agentDialTarget 把 unix:// 目标转换为 passthrough 目标并注入 Unix 拨号器。
-// 单机部署只允许 Unix Socket 目标，非 unix:// 目标直接报错。
-func agentDialTarget(serverAddr string) (string, []grpc.DialOption, error) {
+// agentDialTarget 把 unix:// 目标转换为 passthrough 目标并注入 Unix 拨号器；
+// 非 Unix 目标原样返回且不注入拨号器，保持既有 TCP 行为。
+func agentDialTarget(serverAddr string) (string, []grpc.DialOption) {
 	path := unixSocketPath(serverAddr)
 	if path == "" {
-		return "", nil, fmt.Errorf("agent control target must be unix://<path>, got %q", serverAddr)
+		return serverAddr, nil
 	}
 	dialer := func(ctx context.Context, _ string) (net.Conn, error) {
 		var d net.Dialer
 		return d.DialContext(ctx, "unix", path)
 	}
-	return "passthrough:///collia-unix", []grpc.DialOption{grpc.WithContextDialer(dialer)}, nil
+	return "passthrough:///collia-unix", []grpc.DialOption{grpc.WithContextDialer(dialer)}
 }
 
 // Start connects to the Server and starts processing frames.
@@ -207,12 +215,11 @@ func (a *AgentTunnel) Start(ctx context.Context) error {
 		}
 
 		slog.Info("agent tunnel: connecting to server", "addr", a.serverAddr, "agent_id", a.agentID)
-		target, dialOpts, err := agentDialTarget(a.serverAddr)
-		if err != nil {
-			// 目标非法属于配置错误，重连不会自愈，直接终止。
-			return err
-		}
 		transportCreds := insecure.NewCredentials()
+		if a.tlsConfig != nil {
+			transportCreds = credentials.NewTLS(a.tlsConfig)
+		}
+		target, dialOpts := agentDialTarget(a.serverAddr)
 		opts := []grpc.DialOption{
 			grpc.WithTransportCredentials(transportCreds),
 			grpc.WithKeepaliveParams(keepalive.ClientParameters{

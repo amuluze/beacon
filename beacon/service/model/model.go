@@ -15,7 +15,7 @@ func NewModels() *Models {
 }
 
 func (a *Models) GetAllModels() []interface{} {
-	return []interface{}{
+	models := []interface{}{
 		new(User),
 		new(Role),
 		new(Resource),
@@ -28,6 +28,7 @@ func (a *Models) GetAllModels() []interface{} {
 		new(WeCom),
 		new(Agent),
 		new(AgentSetting),
+		new(EditionBinding),
 		new(MonitorHost),
 		new(MonitorCPU),
 		new(MonitorMemory),
@@ -40,4 +41,5 @@ func (a *Models) GetAllModels() []interface{} {
 		new(MonitorNetwork),
 		new(Session),
 	}
+	return append(models, extraModels()...)
 }

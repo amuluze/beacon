@@ -2,7 +2,7 @@
 import IconTriangleAlert from '~icons/lucide/triangle-alert'
 import { formatMonitorAge, formatSampleClock, formatSampleTime } from '@/utils/monitorStale'
 
-// 稿面 `Monitor · 数据过期`（DESIGN.md §7.5）：警示条 + KPI 大数字 + 采样明细。
+// 稿面 `Monitor · 数据过期`（beacon/web/DESIGN.md §7.5）：警示条 + KPI 大数字 + 采样明细。
 // 过期是独立态而非错误态：保留最后采样值，只标注过期，并明示恢复后自动续传。
 export interface StaleKpi {
   key: string
@@ -119,6 +119,7 @@ function rowAge(lastSampleAt: number): string {
 
 .am-stale__banner-time {
   color: var(--am-foreground-secondary);
+  font-family: var(--am-font-mono), 'SFMono-Regular', Consolas, monospace;
   font-size: var(--am-font-xs);
 }
 
@@ -173,12 +174,14 @@ function rowAge(lastSampleAt: number): string {
 
 .am-stale__kpi-sampled {
   color: var(--am-foreground-muted);
+  font-family: var(--am-font-mono), 'SFMono-Regular', Consolas, monospace;
   font-size: var(--am-font-xs);
 }
 
 .am-stale__kpi-value {
   margin: 0;
   color: var(--am-foreground-primary);
+  font-family: var(--am-font-mono), 'SFMono-Regular', Consolas, monospace;
   font-size: var(--am-font-2xl);
   font-weight: 700;
   line-height: 1.2;
@@ -250,6 +253,7 @@ function rowAge(lastSampleAt: number): string {
 
 .am-stale__cell-value {
   color: var(--am-foreground-secondary);
+  font-family: var(--am-font-mono), 'SFMono-Regular', Consolas, monospace;
   font-size: var(--am-font-xs);
 }
 

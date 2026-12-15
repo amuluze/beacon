@@ -368,6 +368,9 @@ func CleanupBackup(binaryPath string) {
 	}
 }
 
+// systemctlRestartTimeout 限制 systemctl restart 的等待时间，避免回调永久挂起。
+const systemctlRestartTimeout = 30 * time.Second
+
 // DefaultRestartFn 返回一个用于自更新后重启的回调：优先 systemctl restart，
 // 失败则直接 os.Exit(0) 交由 supervisor（systemd Restart=on-failure）拉起。
 // systemctl restart 会终止当前进程并由 systemd 用新二进制重新拉起。
@@ -376,15 +379,22 @@ func DefaultRestartFn(serviceName string) func() error {
 		if serviceName == "" {
 			serviceName = "collia"
 		}
-		// systemctl restart 会异步终止本进程，无需等待
+		// systemctl restart 会终止本进程，但仍需等待其结果：非零退出必须上报，
+		// 由调用方退出以触发 supervisor 恢复，而不是把失败静默当作成功。
 		if _, err := exec.LookPath("systemctl"); err == nil {
-			cmd := exec.Command("systemctl", "restart", serviceName)
+			ctx, cancel := context.WithTimeout(context.Background(), systemctlRestartTimeout)
+			defer cancel()
+			cmd := exec.CommandContext(ctx, "systemctl", "restart", serviceName)
 			cmd.Stdout = os.Stdout
 			cmd.Stderr = os.Stderr
-			if err := cmd.Start(); err != nil {
-				return fmt.Errorf("systemctl restart start: %w", err)
+			runErr := cmd.Run()
+			if runErr == nil {
+				return nil
 			}
-			return nil
+			if ctxErr := ctx.Err(); ctxErr != nil {
+				return fmt.Errorf("systemctl restart %s: %w (%v)", serviceName, ctxErr, runErr)
+			}
+			return fmt.Errorf("systemctl restart %s: %w", serviceName, runErr)
 		}
 		// 无 systemd：请求退出，依赖外部 supervisor
 		go func() {

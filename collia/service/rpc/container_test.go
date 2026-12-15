@@ -22,6 +22,7 @@ func TestImageImportRejectsEmptyData(t *testing.T) {
 
 type fakeContainerMutationManager struct {
 	containers []docker.ContainerSummary
+	listErr    error
 	createID   string
 	createErr  error
 	operations []string
@@ -29,6 +30,9 @@ type fakeContainerMutationManager struct {
 }
 
 func (f *fakeContainerMutationManager) ListContainer(context.Context) ([]docker.ContainerSummary, error) {
+	if f.listErr != nil {
+		return nil, f.listErr
+	}
 	return f.containers, nil
 }
 
@@ -51,6 +55,11 @@ func (f *fakeContainerMutationManager) StartContainer(_ context.Context, id stri
 
 func (f *fakeContainerMutationManager) StopContainer(_ context.Context, id string) error {
 	f.operations = append(f.operations, "stop:"+id)
+	return nil
+}
+
+func (f *fakeContainerMutationManager) RestartContainer(_ context.Context, id string) error {
+	f.operations = append(f.operations, "restart:"+id)
 	return nil
 }
 
@@ -208,6 +217,111 @@ func TestContainerUpdatePreservesOmittedRuntimeConfiguration(t *testing.T) {
 	}
 	if !reflect.DeepEqual(manager.createArgs.Labels, old.Labels) {
 		t.Fatalf("labels = %#v, want %#v", manager.createArgs.Labels, old.Labels)
+	}
+}
+
+type containerMutationCase struct {
+	name string
+	run  func(*fakeContainerMutationManager) error
+}
+
+// containerMutationCases 覆盖 Agent 的五类容器变更入口，
+// 复用生产代码中的保护检查与变更派发路径。
+func containerMutationCases() []containerMutationCase {
+	ctx := context.Background()
+	return []containerMutationCase{
+		{"update", func(m *fakeContainerMutationManager) error {
+			updater := &fakeRestartPolicyUpdater{operations: &m.operations}
+			_, err := recreateContainer(ctx, m, updater, rpcSchema.ContainerUpdateArgs{
+				ContainerID: "cid", Name: "new", Image: "nginx:latest", Network: "bridge",
+			})
+			return err
+		}},
+		{"start", func(m *fakeContainerMutationManager) error { return startContainer(ctx, m, "cid") }},
+		{"stop", func(m *fakeContainerMutationManager) error { return stopContainer(ctx, m, "cid") }},
+		{"restart", func(m *fakeContainerMutationManager) error { return restartContainer(ctx, m, "cid") }},
+		{"delete", func(m *fakeContainerMutationManager) error { return deleteContainer(ctx, m, "cid") }},
+	}
+}
+
+// TestContainerMutationsRejectProtectedContainer 验证五类变更在派发前按运行时
+// 实际容器名（trim + lower-case）拒绝系统保留容器，且不产生任何变更。
+func TestContainerMutationsRejectProtectedContainer(t *testing.T) {
+	for _, protectedName := range []string{"beacon", "Beacon", " beacon "} {
+		for _, op := range containerMutationCases() {
+			t.Run(protectedName+"/"+op.name, func(t *testing.T) {
+				manager := &fakeContainerMutationManager{
+					containers: []docker.ContainerSummary{{ID: "cid", Name: protectedName, State: "running"}},
+					createID:   "new-cid",
+				}
+
+				err := op.run(manager)
+
+				if !errors.Is(err, errProtectedContainer) {
+					t.Fatalf("error = %v, want protected container rejection", err)
+				}
+				if len(manager.operations) != 0 {
+					t.Fatalf("protected container must not be mutated, operations = %#v", manager.operations)
+				}
+			})
+		}
+	}
+}
+
+// TestContainerMutationsAllowOrdinaryContainer 验证普通容器五类变更仍照常派发。
+func TestContainerMutationsAllowOrdinaryContainer(t *testing.T) {
+	wantOperations := map[string][]string{
+		"update":  {"stop:cid", "rename:cid:nginx-beacon-backup", "create:new", "policy:new-cid:always", "start:new-cid", "delete:cid"},
+		"start":   {"start:cid"},
+		"stop":    {"stop:cid"},
+		"restart": {"restart:cid"},
+		"delete":  {"delete:cid"},
+	}
+	for _, op := range containerMutationCases() {
+		t.Run(op.name, func(t *testing.T) {
+			manager := &fakeContainerMutationManager{
+				containers: []docker.ContainerSummary{{ID: "cid", Name: "nginx", State: "running"}},
+				createID:   "new-cid",
+			}
+
+			if err := op.run(manager); err != nil {
+				t.Fatalf("%s: %v", op.name, err)
+			}
+			if !reflect.DeepEqual(manager.operations, wantOperations[op.name]) {
+				t.Fatalf("operations = %#v, want %#v", manager.operations, wantOperations[op.name])
+			}
+		})
+	}
+}
+
+// TestContainerMutationsFailClosedWhenRuntimeUnavailable 验证无法从运行时确认
+// 容器名称（列表失败或查找失败）时五类变更全部拒绝且不下发。
+func TestContainerMutationsFailClosedWhenRuntimeUnavailable(t *testing.T) {
+	for _, op := range containerMutationCases() {
+		t.Run(op.name+"/list_error", func(t *testing.T) {
+			manager := &fakeContainerMutationManager{listErr: errContainerMutation, createID: "new-cid"}
+
+			err := op.run(manager)
+
+			if !errors.Is(err, errContainerMutation) {
+				t.Fatalf("error = %v, want list failure", err)
+			}
+			if len(manager.operations) != 0 {
+				t.Fatalf("operations = %#v, want none", manager.operations)
+			}
+		})
+		t.Run(op.name+"/not_found", func(t *testing.T) {
+			manager := &fakeContainerMutationManager{createID: "new-cid"}
+
+			err := op.run(manager)
+
+			if err == nil {
+				t.Fatal("expected unknown container to be rejected")
+			}
+			if len(manager.operations) != 0 {
+				t.Fatalf("operations = %#v, want none", manager.operations)
+			}
+		})
 	}
 }
 

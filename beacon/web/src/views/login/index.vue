@@ -153,8 +153,8 @@ function changeLanguage(lang: string) {
 </template>
 
 <style scoped lang="scss">
-// 登录页按 .pen/beacon.ax 的 Login 页实现：左栏品牌渐变 + 装饰圆形，右栏居中卡片。
-// 控制台最小支持宽度 1280（DESIGN.md §15），不提供重排稿；窄窗口横向滚动。
+// 登录页按控制台设计稿的 Login 页实现：左栏品牌渐变 + 装饰圆形，右栏居中卡片。
+// 控制台最小支持宽度 1280（根 DESIGN.md §15、beacon/web/DESIGN.md §15.1），不提供重排稿；窄窗口横向滚动。
 .am-login {
   display: flex;
   min-width: 1280px;
@@ -194,7 +194,6 @@ function changeLanguage(lang: string) {
   width: 420px;
   height: 420px;
   background: var(--am-accent-primary);
-  opacity: 0.55;
 }
 
 .am-login__orb--bright {
@@ -203,7 +202,6 @@ function changeLanguage(lang: string) {
   width: 300px;
   height: 300px;
   background: var(--am-accent-primary-bright);
-  opacity: 0.32;
 }
 
 .am-login__logo {
@@ -217,6 +215,11 @@ function changeLanguage(lang: string) {
   width: 32px;
   height: 32px;
   object-fit: contain;
+  /* 深青 tile 落在深色品牌面板上对比不足；浅色内衬 + 细描边保证可辨识。 */
+  padding: 2px;
+  background: rgba(255, 255, 255, 0.92);
+  border-radius: var(--am-radius-sm);
+  box-shadow: 0 0 0 1px rgba(255, 255, 255, 0.28);
 }
 
 .am-login__logo-text {
@@ -270,6 +273,7 @@ function changeLanguage(lang: string) {
 }
 
 .am-login__lang {
+  padding: var(--am-spacing-lg) var(--am-spacing-lg) 0;
   display: flex;
   justify-content: flex-end;
 }

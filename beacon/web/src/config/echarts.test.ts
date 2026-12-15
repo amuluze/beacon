@@ -83,6 +83,25 @@ describe('host monitoring chart axes', () => {
         })
     })
 
+    it.each([
+        ['CPU', containerCpuOption],
+        ['memory', containerMemOption],
+    ])('renders the %s card inner title at 14/600 (beacon/web/DESIGN.md §7.2)', (_name, option) => {
+        expect((option.title as Record<string, any>).textStyle).toMatchObject({
+            fontSize: 14,
+            fontWeight: 600,
+        })
+    })
+
+    it('labels the container CPU axis with a percent suffix and keeps the range adaptive', () => {
+        const yAxis = firstYAxis(containerCpuOption)
+
+        expect(yAxis.axisLabel.formatter).toBe('{value} %')
+        // 规范要求上界随数据自适应，不得固定 0–100（与主机 CPU 卡不同）
+        expect(yAxis.min).toBeUndefined()
+        expect(yAxis.max).toBeUndefined()
+    })
+
     it('formats tuple series values in percentage and byte tooltips', () => {
         const cpuFormatter = (cpuTrendingOption.tooltip as any).formatter as (items: any[]) => string
         const memFormatter = (containerMemOption.tooltip as any).formatter as (items: any[]) => string

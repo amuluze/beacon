@@ -28,6 +28,7 @@ function formatPercentageTooltip(params: any[]): string {
     return `${seriesMetricValue(params[0]?.value)}%`
 }
 
+// ECharts 6 的图例默认定位在底部，会与时间轴标签重叠；主机图卡统一锚定到绘图区右上方。
 function timeAxis() {
     return {
         type: 'time',
@@ -59,6 +60,8 @@ export const cpuTrendingOption = {
     legend: {
         data: [{ name: 'CPU 使用率' }],
         left: 'right',
+        top: 0,
+        bottom: 'auto',
     },
     grid: {
         left: '3%',
@@ -106,6 +109,8 @@ export const memTrendingOption = {
     legend: {
         data: ['内存使用率'],
         left: 'right',
+        top: 0,
+        bottom: 'auto',
     },
     grid: {
         left: '3%',
@@ -159,6 +164,8 @@ export const diskTrendingOption = {
     legend: {
         data: ['读', '写'],
         left: 'right',
+        top: 0,
+        bottom: 'auto',
     },
     grid: {
         left: '3%',
@@ -220,6 +227,8 @@ export const diskSpaceTrendingOption = {
     legend: {
         data: [],
         left: 'right',
+        top: 0,
+        bottom: 'auto',
     },
     grid: {
         left: '3%',
@@ -263,6 +272,8 @@ export const netTrendingOption = {
     legend: {
         data: ['接收', '发送'],
         left: 'right',
+        top: 0,
+        bottom: 'auto',
     },
     grid: {
         left: '3%',
@@ -324,6 +335,8 @@ export const netConnTrendingOption = {
     legend: {
         data: [],
         left: 'right',
+        top: 0,
+        bottom: 'auto',
     },
     grid: {
         left: '3%',
@@ -350,8 +363,12 @@ export const netConnTrendingOption = {
 export const containerCpuOption = {
     title: {
         text: 'CPU',
+        // §7.2 图内名：左上角 14/600
+        left: 0,
+        top: 0,
         textStyle: {
-            fontSize: '15px',
+            fontSize: 14,
+            fontWeight: 600,
         },
     },
     tooltip: {
@@ -375,8 +392,13 @@ export const containerCpuOption = {
         containLabel: true,
     },
     xAxis: timeAxis(),
+    // §7.2 CPU 纵轴为百分比刻度，刻度带 ` %` 后缀；上界随数据自适应。
     yAxis: {
         type: 'value',
+        axisLabel: {
+            show: true,
+            formatter: '{value} %',
+        },
     },
     series: [],
 } as EChartsOption
@@ -384,8 +406,12 @@ export const containerCpuOption = {
 export const containerMemOption = {
     title: {
         text: '内存',
+        // §7.2 图内名：左上角 14/600
+        left: 0,
+        top: 0,
         textStyle: {
-            fontSize: '15px',
+            fontSize: 14,
+            fontWeight: 600,
         },
     },
     tooltip: {

@@ -1648,6 +1648,38 @@ paths:
             "*/*":
               schema:
                 type: string
+  "/api/v1/host/install/ca":
+    get:
+      tags:
+      - host
+      summary: 下载 Collia 控制 CA
+      description: |
+        公开返回控制面 CA 证书，仅包含公钥；用于新主机在尚未信任 Web 证书时，
+        通过管理面板生成的 SHA-256 指纹完成一次性引导。不返回 CA 私钥。
+      operationId: agentInstallCA
+      security: []
+      responses:
+        '404':
+          description: Agent installation or control TLS is disabled, or CA is absent
+        default:
+          description: 'Failure: status text from middleware, err/msg from business
+            handlers, or error from report/rate limiter'
+          content:
+            text/plain:
+              schema:
+                type: string
+            application/json:
+              schema:
+                oneOf:
+                - "$ref": "#/components/schemas/ErrorResponse"
+                - "$ref": "#/components/schemas/ReportError"
+        '200':
+          description: Control CA certificate (PEM)
+          content:
+            application/x-pem-file:
+              schema:
+                type: string
+                format: binary
   "/api/v1/host/install/package":
     get:
       tags:
@@ -1669,6 +1701,49 @@ paths:
           - arm64
           default: amd64
         description: 目标架构
+      responses:
+        '401':
+          description: Missing install token
+        '403':
+          description: Invalid install token
+        default:
+          description: 'Failure: status text from middleware, err/msg from business
+            handlers, or error from report/rate limiter'
+          content:
+            text/plain:
+              schema:
+                type: string
+            application/json:
+              schema:
+                oneOf:
+                - "$ref": "#/components/schemas/ErrorResponse"
+                - "$ref": "#/components/schemas/ReportError"
+        '200':
+          description: Downloaded binary; Content-Type is resolved from the file extension
+            by Fiber and the host MIME database
+          content:
+            "*/*":
+              schema:
+                type: string
+                format: binary
+  "/api/v1/host/install/certs":
+    get:
+      tags:
+      - host
+      summary: 下载 Collia 证书
+      description: Requires `X-Install-Token` (或 `Authorization` Bearer 头).
+      operationId: agentInstallCerts
+      security:
+      - InstallToken: []
+      - BearerAuth: []
+      parameters:
+      - in: query
+        name: node
+        required: true
+        schema:
+          type: string
+          pattern: "^[A-Za-z0-9][A-Za-z0-9._-]*$"
+        description: 目标节点标识（字母或数字开头，仅含字母、数字、点、下划线、短横线）
       responses:
         '401':
           description: Missing install token

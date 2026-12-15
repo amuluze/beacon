@@ -19,7 +19,7 @@ const {
     <main class="mandatory-password-change">
         <section class="mandatory-password-change__card">
             <div class="mandatory-password-change__brand">
-                <img src="/beacon.svg" alt="" aria-hidden="true">
+                <img src="/beacon.svg" alt="" aria-hidden="true" />
                 <span>Beacon</span>
             </div>
             <div class="mandatory-password-change__heading">

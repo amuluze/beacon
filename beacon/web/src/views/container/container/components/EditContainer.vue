@@ -1,8 +1,8 @@
 <script setup lang="ts">
-import { queryNetworks, updateContainer } from '@/api/container'
+import { queryImages, queryNetworks, updateContainer } from '@/api/container'
 import DialogHeader from '@/components/DialogHeader/index.vue'
 import { error, success } from '@/components/Message/message'
-import type { Container, Network } from '@/interface/container'
+import type { Container, Image, Network } from '@/interface/container'
 import {
   containerToForm,
   restartPolicyOptions,
@@ -37,6 +37,7 @@ const { t } = useI18n()
 const formRef = ref<FormInstance>()
 const form = reactive(containerToForm(props.container))
 const networks = ref<Network[]>([])
+const images = ref<Image[]>([])
 const loading = shallowRef(false)
 
 const rules: FormRules = {
@@ -67,8 +68,12 @@ async function submit() {
 }
 
 onMounted(async () => {
-  const { data } = await queryNetworks({ page: 1, size: 100 })
-  networks.value = data.data ?? []
+  const [networkReply, imageReply] = await Promise.all([
+    queryNetworks({ page: 1, size: 100 }),
+    queryImages({ page: 1, size: 100 }),
+  ])
+  networks.value = networkReply.data.data ?? []
+  images.value = imageReply.data.data ?? []
 })
 </script>
 
@@ -82,7 +87,14 @@ onMounted(async () => {
                 <el-input v-model="form.containerName" />
             </el-form-item>
             <el-form-item :label="t('container.imageName')" prop="imageName">
-                <el-input v-model="form.imageName" />
+                <el-select v-model="form.imageName" filterable allow-create default-first-option :placeholder="t('container.containerCreateImagePlaceholder')">
+                    <el-option
+                        v-for="item in images"
+                        :key="item.id"
+                        :label="`${item.name}:${item.tag}`"
+                        :value="`${item.name}:${item.tag}`"
+                    />
+                </el-select>
             </el-form-item>
             <el-form-item :label="t('container.networkName')">
                 <el-select v-model="form.networkName" filterable clearable :placeholder="t('container.keepCurrentNetwork')">

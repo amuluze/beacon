@@ -3,12 +3,14 @@ package agent
 import (
 	"bytes"
 	"context"
+	"errors"
 	"net/http"
 	"net/http/httptest"
 	"path/filepath"
 	"testing"
 	"time"
 
+	"beacon/pkg/edition"
 	"beacon/service/model"
 	"common/database"
 	tunnelpkg "common/rpc/tunnel"
@@ -24,10 +26,61 @@ func newAgentTestDB(t *testing.T) *database.DB {
 		t.Fatalf("new db: %v", err)
 	}
 	t.Cleanup(db.Close)
-	if err := db.AutoMigrate(new(model.Agent)); err != nil {
+	if err := db.AutoMigrate(new(model.Agent), new(model.EditionBinding)); err != nil {
 		t.Fatalf("auto migrate: %v", err)
 	}
 	return db
+}
+
+// TestAdmitCommunityBindsFirstAgent 验证 Community 准入只绑定首个 Agent；
+// 重复注册同一 Agent 幂等，第二个新 Agent 被拒绝。
+func TestAdmitCommunityBindsFirstAgent(t *testing.T) {
+	if edition.NewPolicy().Edition() != edition.Community {
+		t.Skip("community admission is only enforced by the default build")
+	}
+	db := newAgentTestDB(t)
+	service := NewAgentService(NewAgentRepo(db))
+
+	if err := service.AdmitReport("agent-a"); !errors.Is(err, ErrCommunityAgentBound) {
+		t.Fatalf("report before tunnel admit error = %v, want ErrCommunityAgentBound", err)
+	}
+	if err := service.Admit("agent-a"); err != nil {
+		t.Fatalf("first admit: %v", err)
+	}
+	if err := service.Admit("agent-a"); err != nil {
+		t.Fatalf("repeat admit: %v", err)
+	}
+	if err := service.AdmitReport("agent-a"); err != nil {
+		t.Fatalf("bound report admit: %v", err)
+	}
+	if err := service.AdmitReport("agent-b"); !errors.Is(err, ErrCommunityAgentBound) {
+		t.Fatalf("other report admit error = %v, want ErrCommunityAgentBound", err)
+	}
+	if err := service.Admit("agent-b"); !errors.Is(err, ErrCommunityAgentBound) {
+		t.Fatalf("second agent error = %v, want ErrCommunityAgentBound", err)
+	}
+}
+
+// TestAdmitCommunityBindsExistingAgentBeforeNewAdmission 覆盖存量升级：
+// 已存在多个 Agent 时，首个重连的已知 Agent 获得绑定，其他已知 Agent 被拒绝。
+func TestAdmitCommunityBindsExistingAgentBeforeNewAdmission(t *testing.T) {
+	if edition.NewPolicy().Edition() != edition.Community {
+		t.Skip("community admission is only enforced by the default build")
+	}
+	db := newAgentTestDB(t)
+	createAgent(t, db, model.Agent{AgentID: "legacy-a"})
+	createAgent(t, db, model.Agent{AgentID: "legacy-b"})
+	service := NewAgentService(NewAgentRepo(db))
+
+	if err := service.Admit("legacy-a"); err != nil {
+		t.Fatalf("first known admit: %v", err)
+	}
+	if err := service.Admit("legacy-b"); !errors.Is(err, ErrCommunityAgentBound) {
+		t.Fatalf("second known agent error = %v, want ErrCommunityAgentBound", err)
+	}
+	if err := service.Admit("legacy-a"); err != nil {
+		t.Fatalf("bound agent reconnect: %v", err)
+	}
 }
 
 func createAgent(t *testing.T, db *database.DB, agent model.Agent) {

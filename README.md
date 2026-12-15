@@ -12,7 +12,7 @@
 <p align="center">
   <a href="https://github.com/amuluze/beacon/stargazers"><img src="https://img.shields.io/github/stars/amuluze/beacon?style=flat-square" alt="GitHub Stars" /></a>
   <a href="https://github.com/amuluze/beacon/releases"><img src="https://img.shields.io/github/v/release/amuluze/beacon?display_name=tag&sort=semver&style=flat-square" alt="GitHub Release" /></a>
-  <img src="https://img.shields.io/badge/Go-1.25-00ADD8?style=flat-square&logo=go&logoColor=white" alt="Go 1.25" />
+  <img src="https://img.shields.io/badge/Go-1.26-00ADD8?style=flat-square&logo=go&logoColor=white" alt="Go 1.26" />
   <img src="https://img.shields.io/badge/Vue-3-42B883?style=flat-square&logo=vuedotjs&logoColor=white" alt="Vue 3" />
   <a href="./LICENSE"><img src="https://img.shields.io/badge/License-MIT-2EA44F?style=flat-square" alt="MIT License" /></a>
 </p>
@@ -37,7 +37,7 @@
 
 ## 📖 项目简介
 
-**Beacon** 是一个采用 Server-Agent 架构的主机监控与 Docker 容器管理平台，面向需要观察、管理自己服务器的个人开发者与小型团队，**仅支持单机部署**：Beacon Server 与 Collia Agent 运行在同一台主机，控制通道经本机 Unix Socket 承载。
+**Beacon** 是一个采用 Server-Agent 架构的主机监控与 Docker 容器管理平台，面向需要观察、管理自己服务器的个人开发者与小型团队。本仓只维护 **Community 版**：仅支持 1 个 Collia Agent，且 Server 与 Agent 必须运行在同一台主机，控制通道经本机 Unix Socket 承载，不监听或发布 TCP 控制端口。
 
 - **Beacon Server** 提供 Web UI、HTTP API、认证授权、审计、监控数据存储与任务编排。
 - **Collia Agent** 采集主机和 Docker 指标，经本机 Unix Socket 上的反向 gRPC tunnel 向 Server 推送监控批次并接收控制调用。

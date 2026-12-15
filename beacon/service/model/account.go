@@ -28,10 +28,12 @@ type User struct {
 	Username           string    `gorm:"size:255;uniqueIndex;not null;comment:用户名"`
 	Password           string    `gorm:"size:128;not null;comment:密码"`
 	MustChangePassword bool      `gorm:"not null;default:false;comment:登录后必须修改密码"`
-	Remark             string    `gorm:"size:200;comment:备注"`
-	IsAdmin            int       `gorm:"default:0;comment:是否是管理员(1:是 2:否)"`
-	Status             int       `gorm:"index;comment:状态(1:启用 2:停用)"`
-	Roles              Roles     `gorm:"many2many:sys_user_roles;"`
+	// TokenVersion 在密码变更/重置时递增，用于让此前签发的全部会话失效。
+	TokenVersion int    `gorm:"not null;default:0;comment:令牌版本;改密或重置后递增"`
+	Remark       string `gorm:"size:200;comment:备注"`
+	IsAdmin      int    `gorm:"default:0;comment:是否是管理员(1:是 2:否)"`
+	Status       int    `gorm:"index;comment:状态(1:启用 2:停用)"`
+	Roles        Roles  `gorm:"many2many:sys_user_roles;"`
 }
 
 func (a User) TableName() string {

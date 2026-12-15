@@ -36,7 +36,7 @@
 - 模块路径：`collia`
 - Go 版本：`1.25.0`
 - Go 源码文件：28
-- Go 测试文件：18
+- Go 测试文件：19
 - 包名：`main`, `psutil`, `report`, `rpc`, `service`, `task`, `utils`
 - 推断角色：monitoring agent module — 主机与 Docker 指标采集、反向 gRPC tunnel 客户端、周期上报到 beacon Server
 

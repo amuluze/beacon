@@ -1,4 +1,4 @@
-go 1.25.0
+go 1.26.11
 
 use (
 	./beacon
@@ -9,9 +9,4 @@ use (
 	./common/timex
 )
 
-// 以下私有依赖已 vendored 到 common/ 下作为独立 module（use 引入），
-// import path 保持 github.com/amuluze/* 不变，由 workspace 自动解析到本地源码，
-// 不再从远程上游仓库库拉取：
-//   - github.com/amuluze/docker         => ./common/docker
-//   - github.com/amuluze/amutool/timex  => ./common/timex
-//   - github.com/amuluze/amutool/logger => ./common/logger
+// Community export: private modules are excluded.

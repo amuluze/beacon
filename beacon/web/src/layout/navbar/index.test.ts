@@ -1,16 +1,17 @@
 import { mount } from '@vue/test-utils'
-import { describe, expect, it, vi } from 'vitest'
+import { beforeEach, describe, expect, it, vi } from 'vitest'
 
 import Navbar from './index.vue'
 
 const push = vi.fn()
+const storeState = vi.hoisted(() => ({
+    user: {
+        userInfo: { name: 'admin', noAuth: false, readOnly: false },
+    },
+}))
 
 vi.mock('@/store', () => ({
-    default: () => ({
-        user: {
-            userInfo: { name: 'admin' },
-        },
-    }),
+    default: () => storeState,
 }))
 
 vi.mock('vue-router', () => ({
@@ -24,6 +25,10 @@ vi.mock('vue-i18n', () => ({
 }))
 
 describe('navbar', () => {
+    beforeEach(() => {
+        storeState.user.userInfo = { name: 'admin', noAuth: false, readOnly: false }
+    })
+
     it('keeps user settings out of primary navigation', () => {
         const wrapper = mount(Navbar, {
             global: {
@@ -54,6 +59,26 @@ describe('navbar', () => {
         ])
         expect(wrapper.find('.dropdown-stub').exists()).toBe(false)
         expect(wrapper.text()).not.toContain('container.more')
+    })
+
+    it('hides settings for anonymous read-only sessions', () => {
+        storeState.user.userInfo = { name: 'visitor', noAuth: true, readOnly: true }
+        const wrapper = mount(Navbar, {
+            global: {
+                stubs: {
+                    'AgentSelect': true,
+                    'Avatar': true,
+                    'Language': true,
+                    'ThemeChange': true,
+                    'svg-icon': true,
+                },
+            },
+        })
+
+        const menuLabels = wrapper
+            .findAll('.am-navbar__menu > .am-navbar__menu-item span')
+            .map(item => item.text())
+        expect(menuLabels).toEqual(['menu.monitor', 'menu.container'])
     })
 
     it('shows the global agent selector before navbar utilities', () => {

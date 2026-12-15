@@ -256,6 +256,7 @@ func TestInitAccountSyncsNewRoutesToExistingAdminRole(t *testing.T) {
 	app.Get("/api/v1/dingtalk/query", func(c *fiber.Ctx) error { return c.SendStatus(fiber.StatusNoContent) }).Name("查询钉钉告警配置")
 	app.Post("/api/v1/dingtalk/update", func(c *fiber.Ctx) error { return c.SendStatus(fiber.StatusNoContent) }).Name("更新钉钉告警配置")
 	app.Post("/api/v1/dingtalk/test", func(c *fiber.Ctx) error { return c.SendStatus(fiber.StatusNoContent) }).Name("测试钉钉告警")
+	app.Delete("/api/v1/probe/remove", func(c *fiber.Ctx) error { return c.SendStatus(fiber.StatusNoContent) }).Name("删除钉钉告警配置")
 
 	enforcer, err := casbin.NewSyncedEnforcer(filepath.Join("..", "configs", "model.conf"))
 	if err != nil {
@@ -324,6 +325,7 @@ func TestInitAccountSyncsNewRoutesToExistingAdminRole(t *testing.T) {
 		"GET /api/v1/dingtalk/query",
 		"POST /api/v1/dingtalk/update",
 		"POST /api/v1/dingtalk/test",
+		"DELETE /api/v1/probe/remove",
 	} {
 		if _, ok := linkedRoutes[key]; !ok {
 			t.Fatalf("administrator role is missing resource %s", key)

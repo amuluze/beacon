@@ -17,6 +17,7 @@ import (
 	"beacon/pkg/fiberx"
 	"beacon/service/schema"
 
+	"github.com/casbin/casbin/v2"
 	"github.com/gofiber/fiber/v2"
 )
 
@@ -72,8 +73,10 @@ func isSafeMethod(method string) bool {
 // WebSocketUserAuthMiddleware authenticates a same-origin WebSocket handshake
 // with the HttpOnly access-token cookie before the connection is upgraded.
 // Identity is stored in both UserContext and Fiber locals because websocket.Conn
-// carries locals across the upgrade.
-func WebSocketUserAuthMiddleware(a auth.Auther, manager *authcookie.Manager) fiber.Handler {
+// carries locals across the upgrade. After identity resolution the handshake is
+// rejected for mandated password changes and, when an enforcer is supplied, for
+// sessions that Casbin does not allow to open this GET path.
+func WebSocketUserAuthMiddleware(a auth.Auther, manager *authcookie.Manager, checker PasswordChangeChecker, enforcer *casbin.SyncedEnforcer) fiber.Handler {
 	return func(c *fiber.Ctx) error {
 		if !sameWebSocketOrigin(c) {
 			slog.Warn("cross-origin websocket rejected")
@@ -88,14 +91,18 @@ func WebSocketUserAuthMiddleware(a auth.Auther, manager *authcookie.Manager) fib
 		wrapUserAuthContext(c, userID, username)
 		c.Locals("user_id", userID)
 		c.Locals("username", username)
-		return c.Next()
+		if !checkMustChangePassword(c, checker, userID) {
+			return nil
+		}
+		return enforceWebSocketCasbin(c, enforcer, userID)
 	}
 }
 
 // OptionalWebSocketUserAuthMiddleware accepts anonymous and authenticated
 // same-origin WebSocket handshakes. The terminal route must still reject an
 // empty user context; container logs remain available to anonymous visitors.
-func OptionalWebSocketUserAuthMiddleware(a auth.Auther, manager *authcookie.Manager) fiber.Handler {
+// Anonymous handshakes skip the password-change and Casbin checks entirely.
+func OptionalWebSocketUserAuthMiddleware(a auth.Auther, manager *authcookie.Manager, checker PasswordChangeChecker, enforcer *casbin.SyncedEnforcer) fiber.Handler {
 	return func(c *fiber.Ctx) error {
 		if !sameWebSocketOrigin(c) {
 			slog.Warn("cross-origin websocket rejected")
@@ -112,8 +119,50 @@ func OptionalWebSocketUserAuthMiddleware(a auth.Auther, manager *authcookie.Mana
 		wrapUserAuthContext(c, userID, username)
 		c.Locals("user_id", userID)
 		c.Locals("username", username)
+		if !checkMustChangePassword(c, checker, userID) {
+			return nil
+		}
+		return enforceWebSocketCasbin(c, enforcer, userID)
+	}
+}
+
+// checkMustChangePassword fails closed when the password-change state cannot be
+// read and rejects sessions that still owe a password change. It writes the
+// rejection response and reports whether the request may continue.
+func checkMustChangePassword(c *fiber.Ctx, checker PasswordChangeChecker, userID string) bool {
+	if checker == nil {
+		return true
+	}
+	mustChange, err := checker.MustChangePassword(c.UserContext(), userID)
+	if err != nil {
+		slog.Error("password change state lookup failed", "error", err)
+		_ = fiberx.Failure(c, errors.Error{Status: fiber.StatusInternalServerError, Msg: errors.InternalServerError})
+		return false
+	}
+	if _, allowed := passwordChangeAllowedPaths[c.Path()]; mustChange && !allowed {
+		_ = fiberx.Failure(c, errors.Error{Status: fiber.StatusForbidden, Msg: "password change required"})
+		return false
+	}
+	return true
+}
+
+// enforceWebSocketCasbin authorizes the handshake as a GET against the route
+// resource path (e.g. /ws/:id), which is what InitAccount stores as
+// model.Resource.Path. Using the concrete request path would make dynamic log
+// routes miss their policy and reject every logged-in user.
+func enforceWebSocketCasbin(c *fiber.Ctx, enforcer *casbin.SyncedEnforcer, userID string) error {
+	if enforcer == nil || userID == "" {
 		return c.Next()
 	}
+	allowed, err := enforcer.Enforce(userID, c.Route().Path, fiber.MethodGet)
+	if err != nil {
+		slog.Error("websocket casbin enforcement failed", "error", err)
+		return fiberx.Failure(c, errors.Error{Status: fiber.StatusInternalServerError, Msg: errors.InternalServerError})
+	}
+	if !allowed {
+		return fiberx.Forbidden(c)
+	}
+	return c.Next()
 }
 
 func sameWebSocketOrigin(c *fiber.Ctx) bool {
@@ -155,15 +204,8 @@ func UserAuthMiddleware(a auth.Auther, manager *authcookie.Manager, checker Pass
 		}
 
 		wrapUserAuthContext(c, userID, username)
-		if checker != nil {
-			mustChange, checkErr := checker.MustChangePassword(c.UserContext(), userID)
-			if checkErr != nil {
-				slog.Error("password change state lookup failed", "error", checkErr)
-				return fiberx.Failure(c, errors.Error{Status: fiber.StatusInternalServerError, Msg: errors.InternalServerError})
-			}
-			if _, allowed := passwordChangeAllowedPaths[c.Path()]; mustChange && !allowed {
-				return fiberx.Failure(c, errors.Error{Status: fiber.StatusForbidden, Msg: "password change required"})
-			}
+		if !checkMustChangePassword(c, checker, userID) {
+			return nil
 		}
 
 		err = c.Next()
@@ -215,15 +257,8 @@ func OptionalUserAuthMiddleware(a auth.Auther, manager *authcookie.Manager, chec
 		}
 
 		wrapUserAuthContext(c, userID, username)
-		if checker != nil {
-			mustChange, checkErr := checker.MustChangePassword(c.UserContext(), userID)
-			if checkErr != nil {
-				slog.Error("password change state lookup failed", "error", checkErr)
-				return fiberx.Failure(c, errors.Error{Status: fiber.StatusInternalServerError, Msg: errors.InternalServerError})
-			}
-			if _, allowed := passwordChangeAllowedPaths[c.Path()]; mustChange && !allowed {
-				return fiberx.Failure(c, errors.Error{Status: fiber.StatusForbidden, Msg: "password change required"})
-			}
+		if !checkMustChangePassword(c, checker, userID) {
+			return nil
 		}
 
 		err = c.Next()

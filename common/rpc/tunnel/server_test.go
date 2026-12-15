@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"net"
+	"strings"
 	"sync"
 	"sync/atomic"
 	"testing"
@@ -181,6 +182,37 @@ func TestServerTunnel_Register_Success(t *testing.T) {
 	}
 	if got := s.AgentIDs(); len(got) != 1 || got[0] != "agent-1" {
 		t.Fatalf("agent ids = %v, want [agent-1]", got)
+	}
+}
+
+func TestServerTunnel_Register_RejectedByAdmission(t *testing.T) {
+	lc := &fakeLifecycle{}
+	s, conn := startTestServer(t, WithJoinToken("secret"))
+	s.SetAgentLifecycle(lc)
+	s.SetAdmissionValidator(func(agentID string, tcp bool) error {
+		return errors.New("community agent limit reached")
+	})
+
+	stream := openAgentStream(t, conn)
+	_ = stream.Send(registerFrame("agent-1", RegistrationPayload{
+		AgentID: "agent-1", JoinToken: "secret",
+	}))
+
+	frame, err := stream.Recv()
+	if err != nil {
+		t.Fatalf("recv: %v", err)
+	}
+	if frame.FrameType != FrameType_FRAME_REGISTER_REJECTED {
+		t.Fatalf("frame type = %v, want REGISTER_REJECTED", frame.FrameType)
+	}
+	if !strings.Contains(frame.Error, "community agent limit reached") {
+		t.Fatalf("rejection error = %q", frame.Error)
+	}
+	if s.IsOnline("agent-1") {
+		t.Fatal("rejected agent should not be online")
+	}
+	if lc.connectCount() != 0 {
+		t.Fatal("connect callback should not fire on admission rejection")
 	}
 }
 
@@ -522,6 +554,178 @@ func TestServerTunnel_StreamCall_CtxCancelReleasesStream(t *testing.T) {
 	eventually(t, func() bool { return remaining() == 0 }, time.Second, "streams cleared after cancel")
 }
 
+// startCapturingAgent 注册一个 agent 并收集其流上收到的帧（用于拿到服务端
+// 派发给该 agent 的请求 ID）。
+func startCapturingAgent(t *testing.T, s *ServerTunnel, conn *grpc.ClientConn, agentID string) (grpc.BidiStreamingClient[Frame, Frame], <-chan *Frame) {
+	t.Helper()
+	stream := openAgentStream(t, conn)
+	if err := stream.Send(registerFrame(agentID, RegistrationPayload{AgentID: agentID})); err != nil {
+		t.Fatalf("register %s: %v", agentID, err)
+	}
+	frames := make(chan *Frame, 1)
+	go func() {
+		for {
+			frame, err := stream.Recv()
+			if err != nil {
+				return
+			}
+			frames <- frame
+		}
+	}()
+	eventually(t, func() bool { return s.IsOnline(agentID) }, time.Second, agentID+" online")
+	return stream, frames
+}
+
+// heartbeatBarrier 在同一流上发送心跳并等待服务端回调，保证此前在该流上
+// 发送的帧已按序被服务端接收循环处理，避免用睡眠判定期望。
+func heartbeatBarrier(t *testing.T, lc *fakeLifecycle, stream grpc.BidiStreamingClient[Frame, Frame]) {
+	t.Helper()
+	before := lc.heartbeatCount()
+	if err := stream.Send(&Frame{FrameType: FrameType_FRAME_HEARTBEAT}); err != nil {
+		t.Fatalf("send heartbeat: %v", err)
+	}
+	eventually(t, func() bool { return lc.heartbeatCount() > before }, time.Second, "heartbeat processed")
+}
+
+// TestServerTunnel_CrossAgentReplyIsolation 验证 B 用 A 的未完成调用 ID 抢答
+// （普通 REPLY 与 legacy 帧）不会完成调用；A 的应答仍然可达。
+func TestServerTunnel_CrossAgentReplyIsolation(t *testing.T) {
+	s, conn := startTestServer(t)
+	s.SetAllowAnonymous(true)
+	lc := &fakeLifecycle{}
+	s.SetAgentLifecycle(lc)
+
+	streamA, requestsA := startCapturingAgent(t, s, conn, "agent-a")
+	streamB, _ := startCapturingAgent(t, s, conn, "agent-b")
+
+	type callResult struct {
+		handler string
+		err     error
+	}
+	result := make(chan callResult, 1)
+	go func() {
+		var out map[string]string
+		err := s.Call(context.Background(), "agent-a", "Do", nil, &out)
+		result <- callResult{handler: out["handler"], err: err}
+	}()
+
+	var req *Frame
+	select {
+	case req = <-requestsA:
+	case <-time.After(time.Second):
+		t.Fatal("agent-a did not receive the request")
+	}
+
+	spoof, err := json.Marshal(map[string]string{"handler": "b"})
+	if err != nil {
+		t.Fatalf("marshal spoof: %v", err)
+	}
+	if err := streamB.Send(&Frame{Id: req.Id, FrameType: FrameType_FRAME_REPLY, Payload: spoof}); err != nil {
+		t.Fatalf("agent-b spoof reply: %v", err)
+	}
+	// 未知类型走 legacy default 分支，同样必须拒绝跨 agent 投递。
+	if err := streamB.Send(&Frame{Id: req.Id, FrameType: FrameType(99), Payload: spoof}); err != nil {
+		t.Fatalf("agent-b legacy spoof: %v", err)
+	}
+	heartbeatBarrier(t, lc, streamB)
+
+	select {
+	case got := <-result:
+		t.Fatalf("call completed by agent-b spoof: handler=%q err=%v", got.handler, got.err)
+	default:
+	}
+	if _, ok := s.pending.Load(req.Id); !ok {
+		t.Fatal("pending call removed by agent-b spoof")
+	}
+
+	replyA, err := json.Marshal(map[string]string{"handler": "a"})
+	if err != nil {
+		t.Fatalf("marshal reply: %v", err)
+	}
+	if err := streamA.Send(&Frame{Id: req.Id, FrameType: FrameType_FRAME_REPLY, Payload: replyA}); err != nil {
+		t.Fatalf("agent-a reply: %v", err)
+	}
+
+	select {
+	case got := <-result:
+		if got.err != nil {
+			t.Fatalf("call failed: %v", got.err)
+		}
+		if got.handler != "a" {
+			t.Fatalf("call completed with handler %q, want %q", got.handler, "a")
+		}
+	case <-time.After(time.Second):
+		t.Fatal("call did not complete from agent-a reply")
+	}
+}
+
+// TestServerTunnel_CrossAgentStreamIsolation 验证 B 用 A 的流 ID 注入
+// STREAM_DATA/STREAM_END 会被丢弃；A 的数据与结束帧仍然可达。
+func TestServerTunnel_CrossAgentStreamIsolation(t *testing.T) {
+	s, conn := startTestServer(t)
+	s.SetAllowAnonymous(true)
+	lc := &fakeLifecycle{}
+	s.SetAgentLifecycle(lc)
+
+	streamA, requestsA := startCapturingAgent(t, s, conn, "agent-a")
+	streamB, _ := startCapturingAgent(t, s, conn, "agent-b")
+
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	ch, err := s.StreamCall(ctx, "agent-a", "Tail", nil)
+	if err != nil {
+		t.Fatalf("stream call: %v", err)
+	}
+
+	var req *Frame
+	select {
+	case req = <-requestsA:
+	case <-time.After(time.Second):
+		t.Fatal("agent-a did not receive the stream request")
+	}
+
+	if err := streamB.Send(&Frame{Id: req.Id, FrameType: FrameType_FRAME_STREAM_DATA, Payload: []byte("spoof")}); err != nil {
+		t.Fatalf("agent-b spoof data: %v", err)
+	}
+	if err := streamB.Send(&Frame{Id: req.Id, FrameType: FrameType_FRAME_STREAM_END}); err != nil {
+		t.Fatalf("agent-b spoof end: %v", err)
+	}
+	heartbeatBarrier(t, lc, streamB)
+
+	select {
+	case frame := <-ch:
+		t.Fatalf("stream received frame from agent-b: type=%v payload=%q", frame.FrameType, string(frame.Payload))
+	default:
+	}
+	if _, ok := s.streams.Load(req.Id); !ok {
+		t.Fatal("pending stream removed by agent-b spoof")
+	}
+
+	if err := streamA.Send(&Frame{Id: req.Id, FrameType: FrameType_FRAME_STREAM_DATA, Payload: []byte("real")}); err != nil {
+		t.Fatalf("agent-a data: %v", err)
+	}
+	select {
+	case frame := <-ch:
+		if string(frame.Payload) != "real" {
+			t.Fatalf("stream payload = %q, want %q", string(frame.Payload), "real")
+		}
+	case <-time.After(time.Second):
+		t.Fatal("agent-a data not delivered")
+	}
+
+	if err := streamA.Send(&Frame{Id: req.Id, FrameType: FrameType_FRAME_STREAM_END}); err != nil {
+		t.Fatalf("agent-a end: %v", err)
+	}
+	select {
+	case frame := <-ch:
+		if frame.FrameType != FrameType_FRAME_STREAM_END {
+			t.Fatalf("stream frame type = %v, want STREAM_END", frame.FrameType)
+		}
+	case <-time.After(time.Second):
+		t.Fatal("agent-a stream end not delivered")
+	}
+}
+
 // ── E2E Integration Tests ──
 // 全链路覆盖 Domain I001 / I003 / R001 / R006：
 // Agent 注册 → Server 派发 RPC → Agent 处理 → Server 接收响应 → Agent 断开
@@ -755,5 +959,31 @@ func TestAgentStreamSendSerializesConcurrentFrames(t *testing.T) {
 	wg.Wait()
 	if sender.overlapped.Load() {
 		t.Fatal("agentStream.send allowed concurrent frame writes")
+	}
+}
+
+func TestServerTunnelAcceptsStaticOrPerAgentJoinToken(t *testing.T) {
+	s := NewServerTunnel()
+	s.SetJoinToken("static-secret")
+	s.SetTokenValidator(func(agentID, token string) bool {
+		return agentID == "agent-a" && token == "derived-a"
+	})
+
+	for _, tc := range []struct {
+		name    string
+		agentID string
+		token   string
+		want    bool
+	}{
+		{"static token", "agent-a", "static-secret", true},
+		{"derived token for matching agent", "agent-a", "derived-a", true},
+		{"derived token for another agent", "agent-b", "derived-a", false},
+		{"empty token", "agent-a", "", false},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			if got := s.validJoinToken(tc.agentID, tc.token); got != tc.want {
+				t.Fatalf("validJoinToken(%q, %q) = %v, want %v", tc.agentID, tc.token, got, tc.want)
+			}
+		})
 	}
 }

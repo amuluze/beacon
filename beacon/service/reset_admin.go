@@ -67,6 +67,7 @@ func ResetAdminPassword(db *database.DB, password string) (string, bool, error) 
 		if err := tx.Model(&model.User{}).Where("id = ?", admin.ID).Updates(map[string]interface{}{
 			"password":             hashed,
 			"must_change_password": true,
+			"token_version":        gorm.Expr("token_version + 1"),
 		}).Error; err != nil {
 			return err
 		}

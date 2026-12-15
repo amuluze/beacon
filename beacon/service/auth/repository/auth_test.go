@@ -131,6 +131,13 @@ func TestAuthRepoPassUpdate(t *testing.T) {
 	if mustChange {
 		t.Fatal("successful password update did not clear must_change_password")
 	}
+	var updated model.User
+	if err := db.Where("id = ?", user.ID).First(&updated).Error; err != nil {
+		t.Fatal(err)
+	}
+	if updated.TokenVersion != 1 {
+		t.Fatalf("TokenVersion = %d, want 1 after password change", updated.TokenVersion)
+	}
 
 	// Wrong old password should fail.
 	err = repo.PassUpdate(ctx, schema.PasswordUpdateArgs{

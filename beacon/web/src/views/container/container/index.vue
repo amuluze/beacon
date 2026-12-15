@@ -205,13 +205,13 @@ const { t } = useI18n()
                 ref="tableRef"
                 v-loading="loading"
                 :data="tableData as Container[]"
-                :header-cell-style="{ height: '44px', fontSize: '13px', color: 'var(--am-foreground-primary)', background: 'var(--am-surface-secondary)' }"
+                :header-cell-style="{ height: '44px', fontSize: '11px', fontWeight: '600', color: 'var(--am-foreground-secondary)', background: 'var(--am-surface-secondary)' }"
                 height="100%"
                 border
                 @selection-change="handleSelectionChange"
             >
                 <el-table-column type="selection" :selectable="selectable" width="44" />
-                <el-table-column prop="name" :label="t('container.containerName')" align="center" show-overflow-tooltip sortable fixed />
+                <el-table-column prop="name" :label="t('container.containerName')" align="center" class-name="am-cell-strong" sortable show-overflow-tooltip fixed />
                 <el-table-column prop="image" :label="t('container.columnImage')" align="center" width="180" show-overflow-tooltip sortable />
                 <el-table-column prop="cpu_percent" :label="t('container.columnCPU')" align="center" width="80" show-overflow-tooltip />
                 <el-table-column prop="memory_usage" :label="t('container.columnMem')" align="center" width="96" show-overflow-tooltip />
@@ -237,7 +237,7 @@ const { t } = useI18n()
                             <!-- 主操作跟随运行状态：运行中只能停止，已停止只能启动 -->
                             <el-button
                                 v-if="scope.row.state === 'running'"
-                                type="warning"
+                                type="primary"
                                 size="small"
                                 text
                                 :disabled="!selectedAgentID"
@@ -258,7 +258,7 @@ const { t } = useI18n()
                                 {{ t('container.start') }}
                             </el-button>
                             <el-dropdown>
-                                <el-button type="primary" size="small" text :disabled="!selectedAgentID">
+                                <el-button type="primary" size="small" text class="am-more-chip" :disabled="!selectedAgentID">
                                     <svg-icon icon-class="more" />
                                     {{ t('container.more') }}
                                 </el-button>
@@ -300,8 +300,27 @@ const { t } = useI18n()
 
 <style scoped lang="scss">
 .am-row-note {
+  display: inline-block;
+  padding: 4px 8px;
   color: var(--am-foreground-muted);
-  font-size: var(--am-font-sm);
+  background: var(--am-surface-secondary);
+  border-radius: var(--am-radius-sm);
+  font-size: var(--am-font-xs);
+}
+
+.am-more-chip {
+  padding: 4px 8px;
+  color: var(--am-foreground-secondary);
+  background: var(--am-surface-inset);
+  border: 1px solid var(--am-border-primary);
+  border-radius: var(--am-radius-sm);
+  font-size: var(--am-font-xs);
+  font-weight: 500;
+}
+
+:deep(.am-cell-strong .cell) {
+  color: var(--am-foreground-primary);
+  font-weight: 500;
 }
 
 .am-table-operator__search {

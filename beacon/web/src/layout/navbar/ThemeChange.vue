@@ -14,7 +14,7 @@ const dark = computed(() => store.theme.dark)
 
 <template>
     <button class="am-topbar-action" type="button" :aria-label="dark ? '切换到浅色主题' : '切换到深色主题'" @click="themeChange">
-        <svg-icon :icon-class="dark ? 'moon' : 'sunny'" size="14px" />
+        <svg-icon :icon-class="dark ? 'sunny' : 'moon'" size="14px" />
     </button>
 </template>
 

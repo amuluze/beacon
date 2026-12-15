@@ -69,19 +69,19 @@ func (s *Service) ContainerUpdate(ctx context.Context, args rpcSchema.ContainerU
 }
 
 func (s *Service) ContainerDelete(ctx context.Context, args rpcSchema.ContainerDeleteArgs, reply *rpcSchema.ContainerDeleteReply) error {
-	return s.Manager.DeleteContainer(ctx, args.ContainerID)
+	return deleteContainer(ctx, s.Manager, args.ContainerID)
 }
 
 func (s *Service) ContainerStart(ctx context.Context, args rpcSchema.ContainerStartArgs, reply *rpcSchema.ContainerStartReply) error {
-	return s.Manager.StartContainer(ctx, args.ContainerID)
+	return startContainer(ctx, s.Manager, args.ContainerID)
 }
 
 func (s *Service) ContainerStop(ctx context.Context, args rpcSchema.ContainerStopArgs, reply *rpcSchema.ContainerStopReply) error {
-	return s.Manager.StopContainer(ctx, args.ContainerID)
+	return stopContainer(ctx, s.Manager, args.ContainerID)
 }
 
 func (s *Service) ContainerRestart(ctx context.Context, args rpcSchema.ContainerRestartArgs, reply *rpcSchema.ContainerRestartReply) error {
-	return s.Manager.RestartContainer(ctx, args.ContainerID)
+	return restartContainer(ctx, s.Manager, args.ContainerID)
 }
 
 func (s *Service) ContainerLogsStream(ctx context.Context, args rpcSchema.ContainerLogsArgs, streamSender func(frame *tunnel.Frame)) error {

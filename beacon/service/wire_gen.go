@@ -78,7 +78,22 @@ func BuildInjector(configFile string, modelFile ModeConf) (*Injector, func(), er
 	}
 	agentRepository := agent.NewAgentRepo(db)
 	agentService := agent.NewAgentService(agentRepository)
-	caller, err := NewRPCClient(config, agentService, db)
+	certManager := NewCertManager(config)
+	cipher, err := NewDataCipher(config)
+	if err != nil {
+		cleanup3()
+		cleanup2()
+		cleanup()
+		return nil, nil, err
+	}
+	serviceEditionState, err := newEditionState(config, db, cipher)
+	if err != nil {
+		cleanup3()
+		cleanup2()
+		cleanup()
+		return nil, nil, err
+	}
+	caller, err := NewRPCClient(config, agentService, certManager, serviceEditionState, db)
 	if err != nil {
 		cleanup3()
 		cleanup2()
@@ -101,13 +116,6 @@ func BuildInjector(configFile string, modelFile ModeConf) (*Injector, func(), er
 	accountRepository := repository5.NewAccountRepository(db)
 	accountService := service5.NewAccountService(accountRepository, syncedEnforcer)
 	accountAPI := api5.NewAccountAPI(accountService)
-	cipher, err := NewDataCipher(config)
-	if err != nil {
-		cleanup3()
-		cleanup2()
-		cleanup()
-		return nil, nil, err
-	}
 	mailRepository := repository6.NewMailRepository(db, cipher)
 	alarmRepository := repository7.NewAlarmRepository(db)
 	mailService := service6.NewMailService(mailRepository, alarmRepository)
@@ -158,9 +166,11 @@ func BuildInjector(configFile string, modelFile ModeConf) (*Injector, func(), er
 		agentAPI:        agentAPI,
 		systemAPI:       systemAPI,
 		reportSvc:       reportService,
+		edition:         serviceEditionState,
 		loggerHandler:   loggerHandler,
 		terminalHandler: handler,
 		healthProbe:     probe,
+		certManager:     certManager,
 	}
 	app := NewFiberApp(config, router)
 	prepare := &Prepare{
@@ -170,7 +180,7 @@ func BuildInjector(configFile string, modelFile ModeConf) (*Injector, func(), er
 	}
 	timedTask := NewTimedTask(config, db, cipher)
 	logger := NewLogger(config)
-	injector, err := NewInjector(app, router, prepare, config, timedTask, reportService, logger)
+	injector, err := NewInjector(app, router, prepare, config, timedTask, reportService, agentService, serviceEditionState, logger)
 	if err != nil {
 		cleanup3()
 		cleanup2()

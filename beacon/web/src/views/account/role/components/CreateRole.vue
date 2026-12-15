@@ -195,7 +195,7 @@ onMounted(() => {
   &__tip {
     margin: 0 0 var(--am-spacing-md);
     color: var(--am-foreground-secondary);
-    font-size: var(--am-font-xs);
+    font-size: var(--am-font-sm);
     line-height: 1.6;
   }
 
@@ -280,7 +280,7 @@ onMounted(() => {
   }
 
   &__method {
-    padding: 1px 6px;
+    padding: 6px 12px;
     border-radius: var(--am-radius-xs, 4px);
     font-family: 'Geist Mono', 'SFMono-Regular', Consolas, monospace;
     font-size: var(--am-font-xs);
@@ -314,5 +314,30 @@ onMounted(() => {
     color: var(--am-foreground-muted);
     font-size: var(--am-font-xs);
   }
+}
+
+:deep(.el-form-item__label) {
+  color: var(--am-foreground-secondary);
+  font-size: var(--am-font-xs);
+  font-weight: 500;
+}
+
+:deep(.el-checkbox__inner) {
+  width: 16px;
+  height: 16px;
+}
+
+:deep(.el-checkbox__input.is-checked .el-checkbox__inner) {
+  background: var(--am-accent-primary);
+  border-color: var(--am-accent-primary);
+}
+
+:deep(.el-checkbox__input.is-checked .el-checkbox__inner::after) {
+  border-color: var(--am-foreground-on-accent);
+}
+
+:deep(.el-checkbox__inner::after) {
+  left: 5px;
+  top: 2px;
 }
 </style>

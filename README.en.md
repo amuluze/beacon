@@ -13,7 +13,7 @@
 <p align="center">
   <a href="https://github.com/amuluze/beacon/stargazers"><img src="https://img.shields.io/github/stars/amuluze/beacon?style=flat-square" alt="GitHub Stars" /></a>
   <a href="https://github.com/amuluze/beacon/releases"><img src="https://img.shields.io/github/v/release/amuluze/beacon?display_name=tag&sort=semver&style=flat-square" alt="GitHub Release" /></a>
-  <img src="https://img.shields.io/badge/Go-1.25-00ADD8?style=flat-square&logo=go&logoColor=white" alt="Go 1.25" />
+  <img src="https://img.shields.io/badge/Go-1.26-00ADD8?style=flat-square&logo=go&logoColor=white" alt="Go 1.26" />
   <img src="https://img.shields.io/badge/Vue-3-42B883?style=flat-square&logo=vuedotjs&logoColor=white" alt="Vue 3" />
   <a href="./LICENSE"><img src="https://img.shields.io/badge/License-MIT-2EA44F?style=flat-square" alt="MIT License" /></a>
 </p>
@@ -38,7 +38,7 @@
 
 ## 📖 Introduction
 
-**Beacon** is a Server-Agent platform for host monitoring and Docker container management, designed for individual developers and small teams. It is **single-machine only**: Beacon Server and the Collia Agent run on the same host, and the control channel rides on a local Unix Socket.
+**Beacon** is a Server-Agent platform for host monitoring and Docker container management, designed for individual developers and small teams. This repository maintains only the **Community edition**: one Collia Agent, running on the same host as Beacon Server, with the control channel over a local Unix Socket and no TCP control port.
 
 - **Beacon Server** provides the Web UI, HTTP API, authentication, authorization, auditing, monitoring storage, and task orchestration.
 - **Collia Agent** collects host and Docker metrics, pushes monitoring batches to the Server over a reverse gRPC tunnel on the local Unix Socket, and serves Server-initiated control calls.

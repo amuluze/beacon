@@ -92,10 +92,13 @@ async function confirmUserCreate(formEl: FormInstance | undefined) {
 </script>
 
 <template>
-    <el-drawer v-model="drawerVisible" :title="t('account.createUser')" size="720px">
+    <el-drawer v-model="drawerVisible" class="am-user-drawer" :title="t('account.createUser')" size="720px">
         <template #header>
             <DialogHeader :title="t('account.createUser')" :icon="IconUser" />
         </template>
+        <p class="am-user-drawer__desc">
+            {{ t('account.userCreateDesc') }}
+        </p>
         <el-form ref="userCreateRef" :model="userCreateMode" :rules="rules" label-position="top">
             <el-form-item :label="t('account.userName')" prop="username">
                 <el-input v-model="userCreateMode.username" :placeholder="t('account.inputUserName')" />
@@ -117,9 +120,10 @@ async function confirmUserCreate(formEl: FormInstance | undefined) {
                 <el-input v-model="userCreateMode.remark" :placeholder="t('account.inputRemark')" />
             </el-form-item>
             <el-form-item :label="t('account.status')" prop="status">
-                <el-tooltip :content="t('account.statusHint')" placement="top">
-                    <el-switch v-model="userCreateMode.status" active-value="1" inactive-value="2" />
-                </el-tooltip>
+                <el-select v-model="userCreateMode.status" class="am-user-drawer__status">
+                    <el-option :label="t('account.enable')" value="1" />
+                    <el-option :label="t('account.disable')" value="2" />
+                </el-select>
             </el-form-item>
         </el-form>
 
@@ -133,5 +137,14 @@ async function confirmUserCreate(formEl: FormInstance | undefined) {
 </template>
 
 <style scoped lang="scss">
+.am-user-drawer__desc {
+  margin: 0 0 var(--am-spacing-md);
+  color: var(--am-foreground-secondary);
+  font-size: var(--am-font-sm);
+  line-height: 1.55;
+}
 
+.am-user-drawer__status {
+  width: 100%;
+}
 </style>

@@ -1,3 +1,4 @@
+import type { Component } from 'vue'
 import { mount } from '@vue/test-utils'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 
@@ -9,7 +10,6 @@ import RestartContainer from './container/components/RestartContainer.vue'
 import StartContainer from './container/components/StartContainer.vue'
 import StopContainer from './container/components/StopContainer.vue'
 import DeleteImage from './image/components/DeleteImage.vue'
-import PruneImage from './image/components/PruneImage.vue'
 import DeleteNetwork from './network/components/DeleteNetwork.vue'
 
 const { triggerConfirm, useConfirmCommand } = vi.hoisted(() => ({
@@ -31,15 +31,14 @@ vi.mock('@/hooks/useConfirmCommand', () => ({
     useConfirmCommand,
 }))
 
-const commandCases = [
+const commandCases: Array<[string, Component, Record<string, any>, string[]]> = [
     ['start container', StartContainer, { visible: true, id: 'container-1' }, ['container-1']],
     ['stop container', StopContainer, { visible: true, id: 'container-1' }, ['container-1']],
     ['restart container', RestartContainer, { visible: true, id: 'container-1' }, ['container-1']],
     ['delete container', DeleteContainer, { visible: true, id: 'container-1' }, ['container-1']],
     ['delete image', DeleteImage, { visible: true, id: 'image-1' }, ['image-1']],
-    ['prune images', PruneImage, { visible: true }, []],
     ['delete network', DeleteNetwork, { visible: true, id: 'network-1' }, ['network-1']],
-] as const
+]
 
 describe('container command wrappers', () => {
     beforeEach(() => {

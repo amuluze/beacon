@@ -1,4 +1,6 @@
 :root {
+  /* §5.1 font-size-sm 13px = 控件正文、按钮、表单标签、表格表头的默认档 */
+  --el-font-size-base: 13px;
   --am-surface-primary: #ffffff;
   --am-surface-secondary: #f1f5f9;
   --am-surface-card: #f8fafc;
@@ -23,8 +25,13 @@
   --am-accent-danger-soft: #fef2f2;
   --am-foreground-on-accent: #ffffff;
   --am-overlay-scrim: #0f172a66;
-  --am-shadow-subtle: 0 1px 2px rgba(15, 23, 42, 0.04);
-  --am-shadow-raised: 0 10px 28px rgba(15, 23, 42, 0.08);
+  --am-shadow-strong: #00000066;
+  --am-shadow-medium: #0f172a26;
+  --am-shadow-soft: #0f172a1a;
+  --am-shadow-ambient: #0f172a0a;
+  --am-shadow-float: #0f172a14;
+  --am-shadow-subtle: 0 1px 2px var(--am-shadow-ambient);
+  --am-shadow-raised: 0 10px 28px var(--am-shadow-float);
   --am-topbar-height: 56px;
   --am-statusbar-height: 44px;
   --am-radius-xs: 4px;
@@ -66,7 +73,7 @@ body {
   background: var(--am-surface-primary);
 }
 
-// 键盘焦点环（DESIGN.md §12.3 / §15）：只在键盘导航时呈现，鼠标点击不出环。
+// 键盘焦点环（beacon/web/DESIGN.md §12.3 / 根 DESIGN.md §15）：只在键盘导航时呈现，鼠标点击不出环。
 // 跟随元素圆角，offset 2px 保证不被相邻元素压住。
 :focus-visible {
   outline: 2px solid var(--am-accent-primary);
@@ -114,8 +121,13 @@ html.dark,
   --am-chart-5: #34d399;
   --am-chart-6: #fb7185;
   --am-overlay-scrim: #000000b3;
-  --am-shadow-subtle: none;
-  --am-shadow-raised: 0 12px 32px rgba(0, 0, 0, 0.28);
+  --am-shadow-strong: #00000066;
+  --am-shadow-medium: #0f172a26;
+  --am-shadow-soft: #0f172a1a;
+  --am-shadow-ambient: #00000000;
+  --am-shadow-float: #00000047;
+  --am-shadow-subtle: 0 1px 2px var(--am-shadow-ambient);
+  --am-shadow-raised: 0 12px 32px var(--am-shadow-float);
 }
 
 ::selection {
@@ -128,7 +140,7 @@ button {
 }
 
 /* el-drawer */
-// 壳体规格见 DESIGN.md §11.1：surface-elevated 底、border-subtle 描边、头部 16/24、主体 16/24、底部 16/24。
+// 壳体规格见 beacon/web/DESIGN.md §11.1：surface-elevated 底、border-subtle 描边、头部 16/24、主体 16/24、底部 16/24。
 .el-drawer {
   background: var(--am-surface-elevated);
   border-left: 1px solid var(--am-border-subtle);
@@ -169,7 +181,7 @@ button {
   }
 
   .el-drawer__body {
-    padding: 16px 24px;
+    padding: var(--am-spacing-md) var(--am-spacing-lg);
   }
 
   .el-drawer__footer {
@@ -178,8 +190,13 @@ button {
   }
 }
 
+/* 用户表单抽屉：稿面主体四向内边距 24（§11.1）。 */
+.el-drawer.am-user-drawer .el-drawer__body {
+  padding: var(--am-spacing-lg);
+}
+
 /* el-dialog */
-// 壳体规格见 DESIGN.md §11.1：surface-elevated 底、border-subtle + radius-md、header 24、body 24、footer 24。
+// 壳体规格见 beacon/web/DESIGN.md §11.1：surface-elevated 底、border-subtle + radius-md、header 24、body 24、footer 24。
 // Element Plus 的组件样式可能晚于本文件注入，同特异性的 `.el-dialog` 规则会被反压；
 // 用 `.el-overlay` 前缀提高优先级，保证 padding / radius / 背景 / 阴影按设计稿生效。
 .el-overlay .el-dialog {
@@ -187,7 +204,7 @@ button {
   background: var(--am-surface-elevated);
   border: 1px solid var(--am-border-subtle);
   border-radius: var(--am-radius-md);
-  box-shadow: 0 8px 24px #00000066;
+  box-shadow: 0 8px 24px var(--am-shadow-strong);
 
   .el-dialog__header {
     display: flex;
@@ -297,7 +314,7 @@ button {
 
 .el-table {
   --el-table-bg-color: var(--am-surface-card);
-  --el-table-tr-bg-color: var(--am-surface-card);
+  --el-table-tr-bg-color: var(--am-surface-primary);
   --el-table-header-bg-color: var(--am-surface-secondary);
   --el-table-text-color: var(--am-foreground-secondary);
   --el-table-header-text-color: var(--am-foreground-primary);
@@ -315,18 +332,21 @@ button {
 }
 
 .el-table th.el-table__cell {
+  height: 44px;
   background-color: var(--am-surface-secondary) !important;
-  color: var(--am-foreground-primary);
-  font-size: var(--am-font-sm);
-  font-weight: 600;
+  color: var(--am-foreground-secondary);
+  font-size: var(--am-font-xs);
+  font-weight: 500;
 }
 
 .el-table td.el-table__cell {
+  padding: 10px 0;
   color: var(--am-foreground-secondary);
   font-size: var(--am-font-sm);
 }
 
 .el-table .cell {
+  padding: 0 16px;
   line-height: 1.45;
 }
 
@@ -436,7 +456,18 @@ button {
 
 .el-button {
   border-radius: var(--am-radius-sm);
-  font-weight: 500;
+  font-weight: 600;
+}
+
+// 控件正文下限 13px（根 §15 / §5.1）：Element 的 small 档硬编码 12px，这里抬回 token 档。
+.el-button--small {
+  font-size: var(--am-font-sm);
+}
+
+// §11.2 弹层底部按钮内边距 8/16
+.el-dialog__footer .el-button,
+.el-drawer__footer .el-button {
+  padding: 8px 16px;
 }
 
 /* §12.3 Hover：primary 按钮悬停用 accent-primary-hover（替代 Element 的 light-3 派生色）。 */
@@ -469,26 +500,27 @@ button {
 }
 
 .el-tag {
-  border-radius: var(--am-radius-xs);
+  border-radius: var(--am-radius-sm);
+  font-size: var(--am-font-xs);
 }
 
 /* Element Plus 的按组件 CSS 会晚于入口样式加载，因此直接声明并用 !important 锁定 token 色。 */
 .el-tag.el-tag--success {
   color: var(--am-accent-success) !important;
   background: var(--am-accent-success-soft) !important;
-  border-color: color-mix(in srgb, var(--am-accent-success) 26%, transparent) !important;
+  border-color: transparent !important;
 }
 
 .el-tag.el-tag--warning {
   color: var(--am-accent-warning) !important;
   background: var(--am-accent-warning-soft) !important;
-  border-color: color-mix(in srgb, var(--am-accent-warning) 26%, transparent) !important;
+  border-color: transparent !important;
 }
 
 .el-tag.el-tag--danger {
   color: var(--am-accent-danger) !important;
   background: var(--am-accent-danger-soft) !important;
-  border-color: color-mix(in srgb, var(--am-accent-danger) 26%, transparent) !important;
+  border-color: transparent !important;
 }
 
 .el-tag.is-plain.el-tag--warning {
@@ -501,6 +533,16 @@ button {
   --el-pagination-bg-color: transparent;
   --el-pagination-button-bg-color: transparent;
   --el-pagination-hover-color: var(--am-accent-primary-hover);
+  --el-pagination-button-width: 28px;
+  --el-pagination-button-height: 24px;
+  --el-pagination-font-size: var(--am-font-xs);
+}
+
+.el-pagination .el-pager li.is-active {
+  color: var(--am-foreground-on-accent);
+  background: var(--am-accent-primary);
+  border-radius: var(--am-radius-xs);
+  font-weight: 600;
 }
 
 .el-dropdown-menu {
@@ -544,7 +586,6 @@ button {
   color: var(--am-foreground-on-accent);
   background: var(--am-accent-primary-hover);
   border-color: var(--am-accent-primary-hover);
-  outline: none;
 }
 
 .am-container {
@@ -598,15 +639,13 @@ button {
 }
 
 .am-pagination {
-  min-height: 44px;
+  min-height: 48px;
   padding: 0 var(--am-spacing-md);
   display: flex;
   align-items: center;
   justify-content: flex-end;
   background: var(--am-surface-card);
-  border: 1px solid var(--am-border-subtle);
-  border-radius: var(--am-radius-md);
-  box-shadow: var(--am-shadow-subtle);
+  border-top: 1px solid var(--am-border-subtle);
 }
 
 .am-section {
@@ -725,9 +764,9 @@ button {
 .am-chart-card-title-group {
   min-width: 0;
   display: flex;
-  flex-wrap: wrap;
-  align-items: baseline;
-  gap: var(--am-spacing-xs) var(--am-spacing-sm);
+  flex-direction: column;
+  align-items: flex-start;
+  gap: var(--am-spacing-xs);
 }
 
 .am-chart-card-title-row {
@@ -755,6 +794,7 @@ button {
 
 // 全局统一图表高度，避免单 row 视图被弹性拉伸填满父容器
 .am-chart-area {
+  padding: var(--am-spacing-md);
   flex: 0 0 clamp(240px, 28vh, 320px);
   width: 100%;
   height: clamp(240px, 28vh, 320px);

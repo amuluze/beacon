@@ -38,7 +38,7 @@ const locale = computed(() => {
                 :page-size="props.pageable.size"
                 :page-sizes="props.pageable.options"
                 :total="props.pageable.total"
-                layout="total, sizes, prev, pager, next, jumper"
+                layout="total, sizes, prev, pager, next"
                 @size-change="emit('sizeChange', $event)"
                 @current-change="emit('currentChange', $event)"
             />

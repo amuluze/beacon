@@ -6,7 +6,7 @@
 
 总览：
 
-- `beacon` Server：78 条业务路由（`/api/v1/*`）+ `/health`、`/ready` 探针 + 2 个 WebSocket 端点（`/ws/terminal`、`/ws/:id`）
+- `beacon` Server：80 条业务路由（`/api/v1/*`）+ `/health`、`/ready` 探针 + 2 个 WebSocket 端点（`/ws/terminal`、`/ws/:id`）
 
 ## 探针与中间件
 
@@ -117,8 +117,10 @@
 | 方法 | 路径 | 处理器 | 保护 | 用途 |
 |------|------|--------|------|------|
 | GET | `/api/v1/host/install` | `Router.AgentInstallScript` | 无 JWT/Casbin（仅受 `AgentInstall.Enable` 门禁） | 获取 Collia 安装脚本；`node` 为安全命名字符串（字母/数字开头，允许 `.` `_` `-`），安装 Token 由执行参数 `--token` 传入 |
+| GET | `/api/v1/host/install/ca` | `Router.AgentInstallCA` | 公开（仅受 `AgentInstall.Enable` 与控制 TLS 门禁） | 下载控制面 CA 公钥证书，供新主机用指纹固定后引导安装 |
 | GET | `/api/v1/host/install/package` | `Router.AgentInstallPackage` | `X-Install-Token`（或 Bearer；JWT/Casbin 前缀放行） | 按 `arch=amd64|arm64` 下载 Collia 安装包 |
 | GET | `/api/v1/host/install/config` | `Router.AgentInstallConfig` | `X-Install-Token`（或 Bearer；JWT/Casbin 前缀放行） | 下载指定 `node` 的 Collia 配置 |
+| GET | `/api/v1/host/install/certs` | `Router.AgentInstallCerts` | `X-Install-Token`（或 Bearer；JWT/Casbin 前缀放行） | 下载指定 `node` 的 TLS 证书包 |
 | POST | `/api/v1/host/get_install_token` | `Router.AgentInstallToken` | JWT + Casbin | 申请 Collia 安装令牌：默认签发短时令牌（`AgentInstall.TokenTTL`，0=默认 1800 秒，负值回退静态令牌），响应含 `expires_at` |
 | POST | `/api/v1/host/report` | `reportSvc.HandleReport` | `X-Install-Token` + 限流（60/60s，Key 为 Agent-ID、缺失时回退 IP） | Agent 上报监控数据（按批次原子写入）；Token 未配置返回 503，不接受 query token。**已弃用**：主上报通道改为 Unix Socket 控制连接的数据流（同连接独立流），本接口作为无法建立数据流的旧 Agent 兼容回落，保留若干版本后移除 |
 | GET | `/api/v1/host/host_info` | `hostAPI.HostInfo` | JWT + Casbin + Agent-ID | 主机信息（host/host_info via tunnel） |

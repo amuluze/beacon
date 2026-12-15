@@ -86,9 +86,21 @@ func New503Error(error string) Error {
 	return err
 }
 
+func New502Error(error string) Error {
+	err := newError(http.StatusBadGateway, "bad gateway")
+	err.Err = error
+	return err
+}
+
 func FromError(err error) Error {
 	if err == nil {
 		return Error{}
+	}
+
+	// 服务层已经构造的 Error 必须原样保留状态码，不能被重新包成 500。
+	var appErr Error
+	if stderrors.As(err, &appErr) {
+		return appErr
 	}
 
 	// 请求参数校验失败属于调用方输入错误，必须作为 400 返回而不是内部故障。

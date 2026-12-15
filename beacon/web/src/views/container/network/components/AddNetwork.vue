@@ -134,6 +134,9 @@ async function confirmCreateNetwork(formEl: FormInstance | undefined) {
                     <el-input v-model="networkCreateMode.networkLabels" type="textarea" :rows="4" :placeholder="t('network.networkLabelPlaceholder')" />
                 </el-form-item>
             </el-form>
+            <p class="am-network-create__desc">
+                {{ t('network.newNetworkDesc') }}
+            </p>
         </div>
         <template #footer>
             <el-button @click="dialogVisible = false">
@@ -147,5 +150,10 @@ async function confirmCreateNetwork(formEl: FormInstance | undefined) {
 </template>
 
 <style scoped lang="scss">
-
+.am-network-create__desc {
+  margin: var(--am-spacing-sm) 0 0;
+  color: var(--am-foreground-muted);
+  font-size: var(--am-font-sm);
+  line-height: 1.55;
+}
 </style>

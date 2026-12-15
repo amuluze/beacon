@@ -21,6 +21,23 @@ import (
 type Service struct {
 	DB    *database.DB
 	Token string
+
+	tokenValidator func(agentID, token string) bool
+	admission      func(agentID string) error
+}
+
+// SetTokenValidator registers an optional per-Agent report token verifier.
+// The static Token is checked first; this hook lets installs use node-scoped
+// tokens without exposing the deployment-wide static token.
+func (s *Service) SetTokenValidator(validator func(agentID, token string) bool) {
+	s.tokenValidator = validator
+}
+
+// SetAdmission applies the edition-level Agent admission policy to the HTTP
+// report fallback. Tunnel registration uses the same policy before an Agent
+// can push monitoring data.
+func (s *Service) SetAdmission(admission func(agentID string) error) {
+	s.admission = admission
 }
 
 // ErrMissingAgentID aliases the canonical contextx sentinel for backward compatibility.
@@ -36,20 +53,35 @@ func NewService(db *database.DB, token string) *Service {
 // HandleReport is the HTTP POST handler for Agent monitoring data reports.
 //
 // Deprecated: monitoring batches are now pushed over the control connection's
-// data stream (Unix Socket). This endpoint stays for compatibility with Agents
-// that cannot open the data stream yet and will be removed in a later release.
+// data stream (17000). This endpoint stays for compatibility with Agents that
+// cannot open the data stream yet and will be removed in a later release.
 func (s *Service) HandleReport(c *fiber.Ctx) error {
 	if s.Token == "" {
 		return c.Status(fiber.StatusServiceUnavailable).JSON(fiber.Map{"error": "report token not configured"})
 	}
 	token := c.Get("X-Install-Token")
-	if subtle.ConstantTimeCompare([]byte(token), []byte(s.Token)) != 1 {
-		return c.Status(fiber.StatusUnauthorized).JSON(fiber.Map{"error": "invalid token"})
-	}
 
 	var args rpcSchema.MonitorReportArgs
 	if err := c.BodyParser(&args); err != nil {
 		return c.Status(fiber.StatusBadRequest).JSON(fiber.Map{"error": err.Error()})
+	}
+
+	if subtle.ConstantTimeCompare([]byte(token), []byte(s.Token)) != 1 {
+		if s.tokenValidator == nil || !s.tokenValidator(args.AgentID, token) {
+			return c.Status(fiber.StatusUnauthorized).JSON(fiber.Map{"error": "invalid token"})
+		}
+	}
+
+	if args.AgentID == "" {
+		return c.Status(fiber.StatusBadRequest).JSON(fiber.Map{"error": ErrMissingAgentID.Error()})
+	}
+	if !contextx.IsValidAgentID(args.AgentID) {
+		return c.Status(fiber.StatusBadRequest).JSON(fiber.Map{"error": ErrInvalidAgentID.Error()})
+	}
+	if s.admission != nil {
+		if err := s.admission(args.AgentID); err != nil {
+			return c.Status(fiber.StatusForbidden).JSON(fiber.Map{"error": err.Error()})
+		}
 	}
 
 	if err := s.Store(args); err != nil {

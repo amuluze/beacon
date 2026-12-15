@@ -55,6 +55,9 @@ const { t } = useI18n()
             <DialogHeader :title="t(props.title as string)" :icon="IconDownload" />
         </template>
         <div class="am-image-pull">
+            <p class="am-image-pull__desc">
+                {{ t('image.pullImageDesc') }}
+            </p>
             <el-form label-position="top">
                 <el-form-item :label="t('image.imageName')">
                     <el-input v-model="imageNameForPull" :placeholder="t('image.pullImagePlaceholder')" />
@@ -80,6 +83,13 @@ const { t } = useI18n()
   display: flex;
   flex-direction: column;
   gap: var(--am-spacing-sm);
+
+  @include e(desc) {
+    margin: 0;
+    color: var(--am-foreground-secondary);
+    font-size: var(--am-font-sm);
+    line-height: 1.55;
+  }
 
   @include e(hint) {
     margin: 0;

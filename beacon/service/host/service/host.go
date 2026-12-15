@@ -94,6 +94,9 @@ func (h *HostService) CPUInfo(ctx context.Context) (schema.CPUInfoReply, error) 
 
 func (h *HostService) CPUUsage(ctx context.Context, args schema.CPUUsageArgs) (schema.CPUUsageReply, error) {
 	var reply schema.CPUUsageReply
+	if err := schema.ValidateUsageRange(args.StartTime, args.EndTime); err != nil {
+		return reply, err
+	}
 	rpcArgs := rpcSchema.CPUUsageArgs{
 		StartTime: args.StartTime,
 		EndTime:   args.EndTime,
@@ -103,7 +106,7 @@ func (h *HostService) CPUUsage(ctx context.Context, args schema.CPUUsageArgs) (s
 	if err != nil {
 		return reply, err
 	}
-	slog.Info("cpu usage rpc reply", "reply", rpcReply)
+	slog.Debug("cpu usage rpc reply", "points", len(rpcReply.Data))
 	var list []schema.Usage
 	for _, item := range rpcReply.Data {
 		list = append(list, schema.Usage{
@@ -132,6 +135,9 @@ func (h *HostService) MemInfo(ctx context.Context) (schema.MemoryInfoReply, erro
 
 func (h *HostService) MemUsage(ctx context.Context, args schema.MemoryUsageArgs) (schema.MemoryUsageReply, error) {
 	var reply schema.MemoryUsageReply
+	if err := schema.ValidateUsageRange(args.StartTime, args.EndTime); err != nil {
+		return reply, err
+	}
 	rpcArgs := rpcSchema.MemoryUsageArgs{
 		StartTime: args.StartTime,
 		EndTime:   args.EndTime,
@@ -140,7 +146,7 @@ func (h *HostService) MemUsage(ctx context.Context, args schema.MemoryUsageArgs)
 	if err != nil {
 		return reply, err
 	}
-	slog.Info("memory usage rpc reply", "reply", rpcReply)
+	slog.Debug("memory usage rpc reply", "points", len(rpcReply.Data))
 	var list []schema.Usage
 	for _, item := range rpcReply.Data {
 		list = append(list, schema.Usage{
@@ -176,6 +182,9 @@ func (h *HostService) DiskInfo(ctx context.Context) (schema.DiskInfoReply, error
 
 func (h *HostService) DiskUsage(ctx context.Context, args schema.DiskUsageArgs) (schema.DiskUsageReply, error) {
 	var reply schema.DiskUsageReply
+	if err := schema.ValidateUsageRange(args.StartTime, args.EndTime); err != nil {
+		return reply, err
+	}
 	rpcArgs := rpcSchema.DiskUsageArgs{
 		StartTime: args.StartTime,
 		EndTime:   args.EndTime,
@@ -184,7 +193,7 @@ func (h *HostService) DiskUsage(ctx context.Context, args schema.DiskUsageArgs) 
 	if err != nil {
 		return reply, err
 	}
-	slog.Info("disk usage rpc reply", "reply", rpcReply)
+	slog.Debug("disk usage rpc reply", "devices", len(rpcReply.Usage))
 	for _, item := range rpcReply.Usage {
 		var data []schema.DiskIO
 		for _, i := range item.Data {
@@ -213,6 +222,9 @@ func (h *HostService) DiskUsage(ctx context.Context, args schema.DiskUsageArgs) 
 
 func (h *HostService) NetUsage(ctx context.Context, args schema.NetworkUsageArgs) (schema.NetworkUsageReply, error) {
 	var reply schema.NetworkUsageReply
+	if err := schema.ValidateUsageRange(args.StartTime, args.EndTime); err != nil {
+		return reply, err
+	}
 	rpcArgs := rpcSchema.NetUsageArgs{
 		StartTime: args.StartTime,
 		EndTime:   args.EndTime,
@@ -221,7 +233,7 @@ func (h *HostService) NetUsage(ctx context.Context, args schema.NetworkUsageArgs
 	if err != nil {
 		return reply, err
 	}
-	slog.Info("net usage rpc reply", "reply", rpcReply)
+	slog.Debug("net usage rpc reply", "interfaces", len(rpcReply.Usage))
 	for _, item := range rpcReply.Usage {
 		var data []schema.NetIO
 		for _, i := range item.Data {

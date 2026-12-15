@@ -15,8 +15,9 @@ const store = useStore()
 const route = useRoute()
 const router = useRouter()
 
-// 管理员身份以服务端 isAdmin 标志为准（用户名无关）；匿名只读部署可浏览
-// 全部管理页，写入口由服务端权限与只读守卫裁决。
+// 管理员身份以服务端 isAdmin 标志为准（用户名无关）；管理员与 readOnly 会话
+// 可查看权限编排页，写入口由服务端权限与只读守卫裁决；匿名只读部署的 /setting
+// 仍由路由守卫重定向到监控页。
 const isAdmin = computed(() => store.user.userInfo.isAdmin === 1 || store.user.userInfo.readOnly === true)
 
 // 一级 Tab 与设计稿一致：设置 / 探针管理 / 用户管理 / 角色管理 / 接口管理 / 审计日志。
@@ -410,7 +411,7 @@ function openRoleCreate() {
   align-items: center;
   justify-content: center;
   color: var(--am-accent-primary);
-  background: color-mix(in srgb, var(--am-accent-primary) 12%, transparent);
+  background: var(--am-accent-primary-soft);
   border-radius: var(--am-radius-sm);
   font-size: 18px;
 }
@@ -450,7 +451,7 @@ function openRoleCreate() {
 
 :deep(.settings-card__badge--success) {
   color: var(--am-accent-success);
-  background: color-mix(in srgb, var(--am-accent-success) 12%, transparent);
+  background: var(--am-accent-success-soft);
 }
 
 :deep(.settings-card__badge--muted) {
@@ -473,12 +474,12 @@ function openRoleCreate() {
 
 :deep(.settings-card__textarea .el-textarea__inner) {
   min-height: 110px !important;
-  padding: var(--am-spacing-md);
+  padding: 12px 14px;
   color: var(--am-foreground-primary);
   font-family: 'Geist Mono', 'SFMono-Regular', Consolas, monospace;
   font-size: var(--am-font-sm);
   line-height: 1.7;
-  background: var(--am-surface-primary);
+  background: var(--am-surface-inset);
   border: 1px solid var(--am-border-primary);
   border-radius: var(--am-radius-sm);
   box-shadow: none;
@@ -614,5 +615,4 @@ function openRoleCreate() {
   align-items: center;
   gap: 5px;
 }
-
 </style>

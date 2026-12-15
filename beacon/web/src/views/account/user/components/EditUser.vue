@@ -107,10 +107,13 @@ async function confirmUserUpdate(formEl: FormInstance | undefined) {
 </script>
 
 <template>
-    <el-drawer v-model="drawerVisible" :title="t('account.editAccount')" size="720px">
+    <el-drawer v-model="drawerVisible" class="am-user-drawer" :title="t('account.editAccount')" size="720px">
         <template #header>
             <DialogHeader :title="t('account.editAccount')" :icon="IconUser" />
         </template>
+        <p class="am-user-drawer__desc">
+            {{ t('account.userUpdateDesc') }}
+        </p>
         <el-form
             ref="userUpdateRef"
             :model="userUpdateMode"
@@ -134,36 +137,46 @@ async function confirmUserUpdate(formEl: FormInstance | undefined) {
                 <el-input v-model="userUpdateMode.remark" :placeholder="t('account.inputRemark')" />
             </el-form-item>
             <el-form-item :label="t('account.status')" prop="status">
-                <el-tooltip :content="t('account.statusHint')" placement="top">
-                    <el-switch v-model="userUpdateMode.status" active-value="1" inactive-value="2" />
-                </el-tooltip>
+                <el-select v-model="userUpdateMode.status" class="am-user-drawer__status">
+                    <el-option :label="t('account.enable')" value="1" />
+                    <el-option :label="t('account.disable')" value="2" />
+                </el-select>
             </el-form-item>
         </el-form>
 
-        <div class="am-user-create__operator">
-            <el-button type="default" size="default" @click="drawerVisible = false">
-                {{ t('account.cancel') }}
-            </el-button>
-            <el-button
-                v-loading="userUpdateLoading"
-                type="primary"
-                size="default"
-                @click="confirmUserUpdate(userUpdateRef)"
-            >
-                {{ t('account.confirm') }}
-            </el-button>
-        </div>
+        <template #footer>
+            <span class="am-user-create__operator">
+                <el-button @click="drawerVisible = false">
+                    {{ t('account.cancel') }}
+                </el-button>
+                <el-button
+                    v-loading="userUpdateLoading"
+                    type="primary"
+                    @click="confirmUserUpdate(userUpdateRef)"
+                >
+                    {{ t('account.confirm') }}
+                </el-button>
+            </span>
+        </template>
     </el-drawer>
 </template>
 
 <style scoped lang="scss">
-// §11.1 抽屉底部：上边框 + 右对齐
+// §11.1 抽屉底部：按钮组交给 el-drawer footer（上边框与内边距由壳体提供）
 .am-user-create__operator {
-  display: flex;
+  display: inline-flex;
   align-items: center;
-  justify-content: flex-end;
   gap: var(--am-spacing-sm);
-  padding: 16px 24px;
-  border-top: 1px solid var(--am-border-subtle);
+}
+
+.am-user-drawer__desc {
+  margin: 0 0 var(--am-spacing-md);
+  color: var(--am-foreground-secondary);
+  font-size: var(--am-font-sm);
+  line-height: 1.55;
+}
+
+.am-user-drawer__status {
+  width: 100%;
 }
 </style>

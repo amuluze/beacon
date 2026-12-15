@@ -9,6 +9,13 @@ import (
 	tunnel "common/rpc/tunnel"
 )
 
+func TestFromErrorPreservesServiceErrorStatus(t *testing.T) {
+	got := FromError(New400Error("invalid time range"))
+	if got.Status != http.StatusBadRequest || got.Err != "invalid time range" {
+		t.Fatalf("FromError(New400Error) = %+v", got)
+	}
+}
+
 func TestFromErrorMapsAgentOfflineToServiceUnavailable(t *testing.T) {
 	got := FromError(&tunnel.AgentOfflineError{AgentID: "agent-a"})
 	if got.Status != http.StatusServiceUnavailable {

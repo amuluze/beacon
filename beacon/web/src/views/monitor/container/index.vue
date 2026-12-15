@@ -14,12 +14,13 @@ import IconCpu from '~icons/lucide/cpu'
 import IconMemoryStick from '~icons/lucide/memory-stick'
 import { applyMonitorTimeRange, toMonitorSeriesPoint } from '@/utils/monitorChart'
 import type { MonitorTimeRange } from '@/utils/monitorChart'
-import { resolveChartPalette } from '@/utils/chartTokens'
+import { resolveChartPalette, resolveChartTokenValue, withChartAxisText } from '@/utils/chartTokens'
 
 // Agent switcher
 const { selectedAgentID: currentAgent, isAgentEmpty, agentParams, ensureSelectedAgent, loadAgents } = useAgentSelection({ immediate: false })
 const { t } = useI18n()
 watch(currentAgent, () => {
+  resetSeriesVisibility()
   void render()
 })
 
@@ -40,12 +41,50 @@ watch(timeDensity, () => {
 })
 
 // Charts
-const cpuOption = reactive<EChartsOption>(cloneDeep(containerCpuOption))
-const memOption = reactive<EChartsOption>(cloneDeep(containerMemOption))
+const cpuOption = reactive<EChartsOption>(withChartAxisText(cloneDeep(containerCpuOption)))
+const memOption = reactive<EChartsOption>(withChartAxisText(cloneDeep(containerMemOption)))
 
 // §7.2 容器指标以「容器名 + 百分比」chip 列表呈现
 const containerCpuMetrics = ref<{ name: string, percent: number }[]>([])
 const containerMemMetrics = ref<{ name: string, percent: number }[]>([])
+// 图例 chip 是显隐开关：只记录被用户隐藏的容器，默认全部可见。
+type HiddenContainers = Record<string, true>
+const hiddenCpuContainers = ref<HiddenContainers>({})
+const hiddenMemContainers = ref<HiddenContainers>({})
+
+function toggleHiddenContainer(hidden: HiddenContainers, name: string): HiddenContainers {
+  const next = { ...hidden }
+  if (next[name])
+    delete next[name]
+  else
+    next[name] = true
+  return next
+}
+
+function visibleSeriesSelection(hidden: HiddenContainers, names: string[]): Record<string, boolean> {
+  return Object.fromEntries(names.map(name => [name, !hidden[name]]))
+}
+
+function retainHiddenContainers(hidden: HiddenContainers, names: string[]): HiddenContainers {
+  return Object.fromEntries(names.filter(name => hidden[name]).map(name => [name, true]))
+}
+
+function resetSeriesVisibility(): void {
+  hiddenCpuContainers.value = {}
+  hiddenMemContainers.value = {}
+  set(cpuOption, 'legend.selected', {})
+  set(memOption, 'legend.selected', {})
+}
+
+function toggleCpuSeries(name: string): void {
+  hiddenCpuContainers.value = toggleHiddenContainer(hiddenCpuContainers.value, name)
+  set(cpuOption, 'legend.selected', visibleSeriesSelection(hiddenCpuContainers.value, containerCpuMetrics.value.map(item => item.name)))
+}
+
+function toggleMemSeries(name: string): void {
+  hiddenMemContainers.value = toggleHiddenContainer(hiddenMemContainers.value, name)
+  set(memOption, 'legend.selected', visibleSeriesSelection(hiddenMemContainers.value, containerMemMetrics.value.map(item => item.name)))
+}
 
 // §5.1 图表序列色取自 chart-1..chart-6 token，不写死色值
 const containerPalette = ref<string[]>([])
@@ -58,6 +97,7 @@ function clearCharts(): void {
   containerPalette.value = []
   set(cpuOption, 'series', [])
   set(memOption, 'series', [])
+  resetSeriesVisibility()
 }
 
 async function render() {
@@ -84,6 +124,10 @@ async function render() {
   const memPercentData = new Map<string, Usage[]>(Object.entries(data.mem_percent || {}))
   const containerPaletteColors = resolveChartPalette()
   containerPalette.value = containerPaletteColors
+  // §7.2 图内名取主前景色 token（含暗色主题）
+  const titleColor = resolveChartTokenValue('--am-foreground-primary')
+  set(cpuOption, 'title.textStyle.color', titleColor)
+  set(memOption, 'title.textStyle.color', titleColor)
 
   // 容器名 chip 上的百分比取各容器最新采样值
   function lastPercent(series: Usage[] | undefined): number {
@@ -92,6 +136,9 @@ async function render() {
   }
   containerCpuMetrics.value = data.names.map(name => ({ name, percent: lastPercent(cpuData.get(name)) }))
   containerMemMetrics.value = data.names.map(name => ({ name, percent: lastPercent(memPercentData.get(name)) }))
+  // 容器消失后不再保留其隐藏状态；同名容器重新出现时默认可见。
+  hiddenCpuContainers.value = retainHiddenContainers(hiddenCpuContainers.value, data.names)
+  hiddenMemContainers.value = retainHiddenContainers(hiddenMemContainers.value, data.names)
 
   // Series
   const cpuSeries: any[] = []
@@ -110,6 +157,7 @@ async function render() {
     }
   })
   set(cpuOption, 'series', cpuSeries)
+  set(cpuOption, 'legend.selected', visibleSeriesSelection(hiddenCpuContainers.value, data.names))
 
   const memSeries: any[] = []
   data.names.forEach((name: string, i: number) => {
@@ -127,6 +175,7 @@ async function render() {
     }
   })
   set(memOption, 'series', memSeries)
+  set(memOption, 'legend.selected', visibleSeriesSelection(hiddenMemContainers.value, data.names))
   lastUpdated.value = Date.now()
 }
 
@@ -166,12 +215,21 @@ onUnmounted(() => {
                         </span>
                         <span class="am-chart-card-title">CPU 使用率</span>
                     </div>
-                    <div class="am-chart-card-legend am-chart-card-legend--scrollable" role="list" aria-label="CPU 容器图例">
-                        <div v-for="(item, i) in containerCpuMetrics" :key="item.name" class="am-legend-item" role="listitem" :title="item.name">
+                    <div class="am-chart-card-legend am-chart-card-legend--scrollable" role="group" aria-label="CPU 容器图例">
+                        <button
+                            v-for="(item, i) in containerCpuMetrics"
+                            :key="item.name"
+                            type="button"
+                            class="am-legend-item"
+                            :class="{ 'am-legend-item--inactive': hiddenCpuContainers[item.name] }"
+                            :aria-pressed="!hiddenCpuContainers[item.name]"
+                            :title="item.name"
+                            @click="toggleCpuSeries(item.name)"
+                        >
                             <span class="am-legend-dot" :style="{ background: containerPalette[i % containerPalette.length] }" />
                             <span class="am-legend-label">{{ item.name }}</span>
                             <span class="am-legend-value">{{ item.percent }}%</span>
-                        </div>
+                        </button>
                     </div>
                     <div class="am-chart-area">
                         <echarts :option="cpuOption" />
@@ -184,12 +242,21 @@ onUnmounted(() => {
                         </span>
                         <span class="am-chart-card-title">内存使用率</span>
                     </div>
-                    <div class="am-chart-card-legend am-chart-card-legend--scrollable" role="list" aria-label="内存容器图例">
-                        <div v-for="(item, i) in containerMemMetrics" :key="item.name" class="am-legend-item" role="listitem" :title="item.name">
+                    <div class="am-chart-card-legend am-chart-card-legend--scrollable" role="group" aria-label="内存容器图例">
+                        <button
+                            v-for="(item, i) in containerMemMetrics"
+                            :key="item.name"
+                            type="button"
+                            class="am-legend-item"
+                            :class="{ 'am-legend-item--inactive': hiddenMemContainers[item.name] }"
+                            :aria-pressed="!hiddenMemContainers[item.name]"
+                            :title="item.name"
+                            @click="toggleMemSeries(item.name)"
+                        >
                             <span class="am-legend-dot" :style="{ background: containerPalette[i % containerPalette.length] }" />
                             <span class="am-legend-label">{{ item.name }}</span>
                             <span class="am-legend-value">{{ item.percent }}%</span>
-                        </div>
+                        </button>
                     </div>
                     <div class="am-chart-area">
                         <echarts :option="memOption" />
@@ -222,7 +289,29 @@ onUnmounted(() => {
   max-width: 180px;
   display: flex;
   align-items: center;
-  gap: 4px;
+  gap: 5px;
+  padding: 0;
+  border: 0;
+  appearance: none;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+.am-legend-item:hover .am-legend-label {
+  color: var(--am-foreground-primary);
+}
+
+.am-legend-item:focus-visible {
+  outline: 2px solid var(--am-accent-primary);
+  outline-offset: -2px;
+  border-radius: var(--am-radius-xs);
+}
+
+.am-legend-item--inactive {
+  opacity: 0.45;
 }
 
 .am-legend-dot {

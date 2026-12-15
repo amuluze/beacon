@@ -29,7 +29,7 @@ function goHome() {
 </template>
 
 <style scoped lang="scss">
-// 稿面 `404`：独立错误页，不套用工作区导航栏与状态栏（DESIGN.md §10.4）。
+// 稿面 `404`：独立错误页，不套用工作区导航栏与状态栏（beacon/web/DESIGN.md §10.4）。
 .am-error-page {
   display: flex;
   align-items: center;
@@ -50,8 +50,9 @@ function goHome() {
 }
 
 .am-error-page__icon {
-  width: 32px;
-  height: 32px;
+  /* §10.4 状态插图档：72 */
+  width: 72px;
+  height: 72px;
   color: var(--am-foreground-muted);
 }
 
@@ -71,8 +72,8 @@ function goHome() {
 .am-error-page__action {
   display: inline-flex;
   align-items: center;
-  gap: 6px;
-  margin-top: var(--am-spacing-lg);
+  gap: var(--am-spacing-xs);
+  margin-top: var(--am-spacing-xl);
   padding: 8px 16px;
   color: var(--am-foreground-on-accent);
   font-family: inherit;
@@ -81,7 +82,7 @@ function goHome() {
   background: var(--am-accent-primary);
   border: 0;
   border-radius: var(--am-radius-sm);
-  box-shadow: 0 1px 2px #0f172a1a;
+  box-shadow: 0 6px 18px var(--am-shadow-soft);
   cursor: pointer;
   transition: background-color 0.2s ease;
 

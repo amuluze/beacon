@@ -37,6 +37,10 @@ func NewDB(opts ...Option) (*DB, error) {
 	for _, o := range opts {
 		o(opt)
 	}
+	opt.Type = strings.ToLower(strings.TrimSpace(opt.Type))
+	if err := validateDBType(opt.Type); err != nil {
+		return nil, err
+	}
 	dial := dial(opt)
 	if isSQLite(opt.Type) {
 		if err := prepareSQLiteStorage(opt.DBName); err != nil {
@@ -69,6 +73,17 @@ func NewDB(opts ...Option) (*DB, error) {
 
 func isSQLite(dbType string) bool {
 	return dbType == "" || strings.EqualFold(dbType, "sqlite")
+}
+
+// validateDBType 拒绝未知类型，避免拼写错误被 default 分支静默当成
+// 本地 SQLite 启动，造成“远程库配置看似生效、数据实际写到本地”的假象。
+func validateDBType(dbType string) error {
+	switch dbType {
+	case "", "sqlite", "postgres", "mysql", "clickhouse":
+		return nil
+	default:
+		return fmt.Errorf("unsupported database type %q (supported: sqlite, postgres, mysql, clickhouse)", dbType)
+	}
 }
 
 func sqliteFilePath(dbName string) string {

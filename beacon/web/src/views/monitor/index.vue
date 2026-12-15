@@ -95,10 +95,5 @@ import HostMonitor from './host/index.vue'
   // 否则容器监控会在单 row 时底部留下大面积空白。
   min-height: 0;
   overflow: hidden;
-  background: var(--am-surface-card);
-  border: 1px solid var(--am-border-subtle);
-  border-radius: var(--am-radius-md);
-  box-shadow: var(--am-shadow-subtle);
 }
-
 </style>

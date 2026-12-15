@@ -851,8 +851,8 @@ const editDiskThreshold = useCommandComponent(EditDiskThreshold)
 }
 
 .settings-row__input :deep(.el-input__wrapper) {
-  min-height: 28px;
-  background: var(--am-surface-primary);
+  min-height: 32px;
+  background: var(--am-surface-inset);
 }
 
 // 与一级 Tab 条同款分段控件，尺寸收紧以服务卡内切换。

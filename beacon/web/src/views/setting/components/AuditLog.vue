@@ -44,15 +44,15 @@ onMounted(loadAudit)
         <el-table
             v-loading="loading"
             :data="rows"
-            :header-cell-style="{ height: '44px', fontSize: '13px', color: 'var(--am-foreground-primary)', background: 'var(--am-surface-secondary)' }"
+            :header-cell-style="{ height: '44px', fontSize: '13px', fontWeight: '600', color: 'var(--am-foreground-primary)', background: 'var(--am-surface-secondary)' }"
             height="360px"
             border
         >
-            <el-table-column prop="id" label="ID" width="90" />
-            <el-table-column prop="username" :label="$t('audit.username')" min-width="140" />
-            <el-table-column prop="agent_id" :label="$t('audit.agentID')" min-width="160" show-overflow-tooltip />
+            <el-table-column prop="id" label="ID" width="120" />
+            <el-table-column prop="username" :label="$t('audit.username')" width="180" />
+            <el-table-column prop="agent_id" :label="$t('audit.agentID')" width="180" show-overflow-tooltip />
             <el-table-column prop="operate" :label="$t('audit.operate')" min-width="280" show-overflow-tooltip />
-            <el-table-column prop="created" :label="$t('audit.operateTime')" min-width="180" />
+            <el-table-column prop="created" :label="$t('audit.operateTime')" width="220" />
         </el-table>
         <div class="audit-log__pagination">
             <el-pagination
@@ -60,7 +60,7 @@ onMounted(loadAudit)
                 :page-size="size"
                 :page-sizes="[10, 20, 50, 100]"
                 :total="total"
-                layout="total, sizes, prev, pager, next"
+                layout="total, pager"
                 @size-change="handleSizeChange"
                 @current-change="handlePageChange"
             />

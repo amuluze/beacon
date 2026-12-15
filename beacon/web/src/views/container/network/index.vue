@@ -178,23 +178,23 @@ const { t } = useI18n()
                 ref="tableRef"
                 v-loading="loading"
                 :data="tableData as Network[]"
-                :header-cell-style="{ height: '44px', fontSize: '13px', color: 'var(--am-foreground-primary)', background: 'var(--am-surface-secondary)' }"
+                :header-cell-style="{ height: '44px', fontSize: '11px', fontWeight: '600', color: 'var(--am-foreground-secondary)', background: 'var(--am-surface-secondary)' }"
                 height="100%"
                 border
                 @selection-change="handleSelectionChange"
             >
-                <el-table-column type="selection" :selectable="selectable" width="48" />
-                <el-table-column prop="name" :label="t('network.networkName')" align="center" min-width="160" fixed />
-                <el-table-column prop="driver" :label="t('network.columnDriver')" align="center" min-width="120" />
-                <el-table-column prop="subnet" :label="t('network.subNetwork')" align="center" show-overflow-tooltip min-width="140" />
-                <el-table-column prop="gateway" :label="t('network.networkGateway')" align="center" show-overflow-tooltip min-width="160" />
-                <el-table-column prop="created" :label="t('network.createTime')" align="center" min-width="200" />
-                <el-table-column :label="t('network.operator')" width="160" fixed="right" align="center">
+                <el-table-column type="selection" :selectable="selectable" width="44" />
+                <el-table-column prop="name" :label="t('network.networkName')" class-name="am-cell-strong" align="center" fixed />
+                <el-table-column prop="driver" :label="t('network.columnDriver')" align="center" width="160" />
+                <el-table-column prop="subnet" :label="t('network.subNetwork')" align="center" show-overflow-tooltip width="180" />
+                <el-table-column prop="gateway" :label="t('network.networkGateway')" align="center" show-overflow-tooltip width="180" />
+                <el-table-column prop="created" :label="t('network.createTime')" align="center" width="220" />
+                <el-table-column :label="t('network.operator')" width="120" fixed="right" align="center">
                     <template #default="scope">
                         <span v-if="isProtectedNetwork(scope.row.name)" class="am-row-note">
                             {{ t('container.builtinNetwork') }}
                         </span>
-                        <el-button v-else type="danger" size="small" text :disabled="!selectedAgentID" @click="deleteNetwork({ title: 'network.deleteNetwork', id: scope.row.id, update: refreshAfterAgentReport })">
+                        <el-button v-else type="danger" size="small" text class="am-danger-chip" :disabled="!selectedAgentID" @click="deleteNetwork({ title: 'network.deleteNetwork', id: scope.row.id, update: refreshAfterAgentReport })">
                             <svg-icon icon-class="delete" />
                             {{ t('network.delete') }}
                         </el-button>
@@ -212,8 +212,17 @@ const { t } = useI18n()
 
 <style scoped lang="scss">
 .am-row-note {
+  display: inline-block;
+  padding: 4px 8px;
   color: var(--am-foreground-muted);
-  font-size: var(--am-font-sm);
+  background: var(--am-surface-secondary);
+  border-radius: var(--am-radius-sm);
+  font-size: var(--am-font-xs);
+}
+
+:deep(.am-cell-strong .cell) {
+  color: var(--am-foreground-primary);
+  font-weight: 500;
 }
 
 .am-table-operator__search {
@@ -222,5 +231,13 @@ const { t } = useI18n()
 
 .am-table-operator__select {
   width: 140px;
+}
+
+.am-danger-chip {
+  padding: 4px 8px;
+  color: var(--am-accent-danger);
+  background: var(--am-accent-danger-soft);
+  border-radius: var(--am-radius-sm);
+  font-size: var(--am-font-xs);
 }
 </style>

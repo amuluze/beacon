@@ -8,8 +8,10 @@ import (
 	"context"
 	"fmt"
 	"log/slog"
+	"net"
 	"os"
 	"os/signal"
+	"strconv"
 	"syscall"
 	"time"
 
@@ -35,27 +37,38 @@ func SetModelFile(s string) Option {
 	}
 }
 
-func InitHttpServer(ctx context.Context, config *Config, app *fiber.App) func() {
+// InitHttpServer 启动 HTTP 监听并返回 listenErr 与 shutdown。
+// 监听失败不再 panic（避免 goroutine panic 直接 crash 进程、跳过清理），
+// 而是通过 listenErr 通知主流程退出；shutdown 使用 ShutdownWithContext
+// 让 Fiber.ShutdownTimeout 真正生效。
+func InitHttpServer(ctx context.Context, config *Config, app *fiber.App) (<-chan error, func()) {
 	appConfig := config.Fiber
-	addr := fmt.Sprintf("%s:%d", appConfig.Host, appConfig.Port)
+	addr := net.JoinHostPort(appConfig.Host, strconv.Itoa(appConfig.Port))
 	slog.Info("start http server", "addr", addr)
+
+	listenErr := make(chan error, 1)
 	go func() {
-		err := app.Listen(addr)
-		if err != nil {
-			panic(err)
+		if err := app.Listen(addr); err != nil {
+			listenErr <- err
 		}
 	}()
 
-	return func() {
-		_, cancel := context.WithTimeout(ctx, time.Second*time.Duration(appConfig.ShutdownTimeout))
+	shutdown := func() {
+		timeout := time.Duration(appConfig.ShutdownTimeout) * time.Second
+		if timeout <= 0 {
+			timeout = 30 * time.Second
+		}
+		shutdownCtx, cancel := context.WithTimeout(ctx, timeout)
 		defer cancel()
-		if err := app.Shutdown(); err != nil {
+		if err := app.ShutdownWithContext(shutdownCtx); err != nil {
 			slog.Warn("app shut down error", "err", err)
 		}
 	}
+
+	return listenErr, shutdown
 }
 
-func Init(ctx context.Context, opts ...Option) (func(), error) {
+func Init(ctx context.Context, opts ...Option) (func(), <-chan error, error) {
 	var o options
 	for _, opt := range opts {
 		opt(&o)
@@ -63,7 +76,7 @@ func Init(ctx context.Context, opts ...Option) (func(), error) {
 	injector, cleanFunc, err := BuildInjector(o.ConfigFile, o.ModelFile)
 	if err != nil {
 		slog.Error("build injector failed", "err", err)
-		return nil, err
+		return nil, nil, err
 	}
 
 	// 初始化日志
@@ -76,8 +89,10 @@ func Init(ctx context.Context, opts ...Option) (func(), error) {
 	// 初始化预设数据。账号、权限或阈值初始化失败时必须阻止服务启动。
 	if err := injector.Prepare.Init(injector.App); err != nil {
 		cleanFunc()
-		return nil, fmt.Errorf("initialize required data: %w", err)
+		return nil, nil, fmt.Errorf("initialize required data: %w", err)
 	}
+
+	injector.Edition.start(ctx)
 
 	// 定时任务
 	timedTask := injector.Task
@@ -91,42 +106,44 @@ func Init(ctx context.Context, opts ...Option) (func(), error) {
 		go versionChecker.Run()
 	}
 
-	httpServerCleanFunc := InitHttpServer(ctx, injector.Config, injector.App)
+	listenErr, httpServerCleanFunc := InitHttpServer(ctx, injector.Config, injector.App)
 
 	return func() {
+		injector.Edition.stop()
 		timedTask.Stop()
 		if versionChecker != nil {
 			versionChecker.Stop()
 		}
 		httpServerCleanFunc()
+		// gRPC GracefulStop 会等待长连接上的流结束；关停路径必须立即释放
+		// 监听与 socket，避免 supervisor 在优雅窗口耗尽后强杀进程。
+		if tun := ServerTunnelFromHolder(); tun != nil {
+			tun.StopNow()
+		}
 		cleanFunc()
-	}, nil
+	}, listenErr, nil
 }
 
 func Run(ctx context.Context, opts ...Option) error {
-	state := 1
 	sc := make(chan os.Signal, 1)
 	signal.Notify(sc, syscall.SIGHUP, syscall.SIGINT, syscall.SIGTERM, syscall.SIGQUIT)
-	cleanFunc, err := Init(ctx, opts...)
+	cleanFunc, listenErr, err := Init(ctx, opts...)
 	if err != nil {
 		return err
 	}
 
-EXIT:
 	for {
-		sig := <-sc
-		switch sig {
-		case syscall.SIGQUIT, syscall.SIGTERM, syscall.SIGINT:
-			state = 0
-			break EXIT
-		case syscall.SIGHUP:
-		default:
-			break EXIT
+		select {
+		case sig := <-sc:
+			if sig == syscall.SIGHUP {
+				// 忽略终端挂起，继续运行。
+				continue
+			}
+			cleanFunc()
+			return nil
+		case err := <-listenErr:
+			cleanFunc()
+			return fmt.Errorf("http server listen failed: %w", err)
 		}
 	}
-
-	cleanFunc()
-	time.Sleep(time.Second)
-	os.Exit(state)
-	return nil
 }

@@ -1,8 +1,12 @@
 ARG NODE_IMAGE=public.ecr.aws/docker/library/node:22.22.2-bookworm-slim
+ARG GOLANG_IMAGE=public.ecr.aws/docker/library/golang:1.26.11
 ARG RUNTIME_IMAGE=public.ecr.aws/docker/library/alpine:3.22
 ARG APK_REPOSITORY=
 
 FROM --platform=$BUILDPLATFORM ${NODE_IMAGE} AS beacon-web-builder
+ARG NPM_REGISTRY=https://registry.npmjs.org
+ENV COREPACK_NPM_REGISTRY=${NPM_REGISTRY}
+ENV NPM_CONFIG_REGISTRY=${NPM_REGISTRY}
 WORKDIR /src/beacon/web
 RUN corepack enable && corepack prepare pnpm@11.9.0 --activate
 COPY beacon/web/package.json beacon/web/pnpm-lock.yaml beacon/web/pnpm-workspace.yaml ./
@@ -10,15 +14,18 @@ RUN pnpm install --frozen-lockfile
 COPY beacon/web/ ./
 RUN pnpm run build
 
-FROM --platform=$BUILDPLATFORM public.ecr.aws/docker/library/golang:1.25 AS beacon-builder
+FROM --platform=$BUILDPLATFORM ${GOLANG_IMAGE} AS beacon-builder
+ARG GOTOOLCHAIN=auto
+ENV GOTOOLCHAIN=${GOTOOLCHAIN}
 ARG TARGETOS=linux
 ARG TARGETARCH
 ARG BEACON_VERSION=dev
+ARG GO_BUILD_TAGS=
 ENV GOPROXY=https://goproxy.cn|https://goproxy.io|direct
 ENV GOSUMDB=sum.golang.google.cn
 
 WORKDIR /src
-COPY go.work ./
+COPY go.work go.work.sum ./
 COPY common ./common
 COPY beacon ./beacon
 COPY collia ./collia
@@ -34,9 +41,12 @@ RUN for attempt in 1 2 3 4 5; do \
         sleep 2; \
     done
 RUN CGO_ENABLED=0 GOOS=$TARGETOS GOARCH=$TARGETARCH \
-    go build -trimpath -ldflags="-s -w -X main.Version=$BEACON_VERSION" -o /out/beacon ./cmd/beacon
+    sh -c 'if [ -n "$GO_BUILD_TAGS" ]; then set -- -tags "$GO_BUILD_TAGS"; fi; \
+           exec go build "$@" -trimpath -ldflags="-s -w -X main.Version=$BEACON_VERSION" -o /out/beacon ./cmd/beacon'
 
-FROM --platform=$BUILDPLATFORM public.ecr.aws/docker/library/golang:1.25 AS collia-builder
+FROM --platform=$BUILDPLATFORM ${GOLANG_IMAGE} AS collia-builder
+ARG GOTOOLCHAIN=auto
+ENV GOTOOLCHAIN=${GOTOOLCHAIN}
 ARG COLLIA_VERSION=dev
 ENV GOPROXY=https://goproxy.cn|https://goproxy.io|direct
 ENV GOSUMDB=sum.golang.google.cn
@@ -44,7 +54,7 @@ ENV GOSUMDB=sum.golang.google.cn
 # collia 要下发到各种架构的 agent 机器，与 beacon 自身架构无关，
 # 因此这里固定同时构建 amd64 和 arm64 两个裸二进制。
 WORKDIR /src
-COPY go.work ./
+COPY go.work go.work.sum ./
 COPY common ./common
 COPY beacon ./beacon
 COPY collia ./collia
@@ -74,9 +84,18 @@ WORKDIR /app
 RUN if [ -n "$APK_REPOSITORY" ]; then \
         sed -i "s|https://dl-cdn.alpinelinux.org/alpine|$APK_REPOSITORY|g" /etc/apk/repositories; \
     fi && \
-    apk add --no-cache nginx supervisor ca-certificates && \
-    mkdir -p /app/logs /app/downloads/collia/amd64 /app/downloads/collia/arm64 \
-        /etc/supervisor/conf.d
+    apk add --no-cache nginx supervisor ca-certificates libcap su-exec && \
+    addgroup -S -g 10001 app && \
+    adduser -S -D -H -u 10001 -G app app && \
+    mkdir -p /app/logs /app/data \
+        /app/run/nginx/client_body /app/run/nginx/proxy /app/run/nginx/fastcgi \
+        /app/run/nginx/uwsgi /app/run/nginx/scgi \
+        /var/lib/nginx/logs /var/lib/nginx/tmp \
+        /app/downloads/collia/amd64 /app/downloads/collia/arm64 \
+        /etc/beacon/control-certs /etc/supervisor/conf.d && \
+    chown -R app:app /app/logs /app/run /app/data /app/downloads /etc/beacon/control-certs \
+        /var/lib/nginx /var/log/nginx && \
+    setcap 'cap_net_bind_service=+ep' /usr/sbin/nginx
 
 COPY --from=beacon-builder /out/beacon /app/beacon
 COPY --from=collia-builder /out/collia-amd64 /app/downloads/collia/amd64/collia
@@ -94,6 +113,7 @@ RUN chmod 0755 /usr/local/bin/beacon-entrypoint
 
 EXPOSE 80
 
-# 入口脚本校验关键密钥后 exec CMD；保留 CMD 便于覆盖默认进程。
+# 入口脚本以 root 完成挂载目录属主修正与密钥校验后，降权到 app 启动
+# supervisord；nginx 与 beacon 进程均以 app 身份运行。
 ENTRYPOINT ["/usr/local/bin/beacon-entrypoint"]
 CMD ["/usr/bin/supervisord", "-n", "-c", "/etc/supervisor/supervisord.conf"]

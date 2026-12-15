@@ -6,6 +6,7 @@ import Language from '@/layout/navbar/Language.vue'
 import ThemeChange from '@/layout/navbar/ThemeChange.vue'
 import BeaconVersion from '@/layout/navbar/BeaconVersion.vue'
 import { dynamicRoutes } from '@/router/dynamic.ts'
+import useStore from '@/store'
 import type { RouteRecordRaw } from 'vue-router'
 import { useI18n } from 'vue-i18n'
 import type { Component } from 'vue'
@@ -17,7 +18,9 @@ import IconMenu from '~icons/lucide/menu'
 
 const route = useRoute()
 const router = useRouter()
+const store = useStore()
 const { t } = useI18n()
+const isAnonymous = computed(() => store.user.userInfo.noAuth === true)
 
 const iconMap: Record<string, Component> = {
   activity: IconActivity,
@@ -27,7 +30,9 @@ const iconMap: Record<string, Component> = {
   menu: IconMenu,
 }
 
-const visibleRoutes = computed(() => dynamicRoutes.filter(item => item.meta?.show))
+const visibleRoutes = computed(() =>
+  dynamicRoutes.filter(item => item.meta?.show && !(isAnonymous.value && item.name === 'setting')),
+)
 
 function routeTarget(item: RouteRecordRaw): string {
   return typeof item.redirect === 'string' ? item.redirect : item.path
@@ -180,5 +185,4 @@ function goRoute(item: RouteRecordRaw): void {
     gap: var(--am-spacing-sm);
   }
 }
-
 </style>

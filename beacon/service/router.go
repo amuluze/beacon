@@ -64,11 +64,13 @@ type Router struct {
 	agentAPI     *agent.API
 	systemAPI    *systemapi.SystemAPI
 	reportSvc    *report.Service
+	edition      editionState
 
 	loggerHandler   *LoggerHandler
 	terminalHandler *terminal.Handler
 
 	healthProbe *healthapi.Probe
+	certManager *CertManager
 }
 
 func (a *Router) RegisterAPI(app *fiber.App) {
@@ -161,6 +163,9 @@ func (a *Router) registerMiddlewares(app *fiber.App) {
 				middleware.AllowPathPrefixSkipper(commonAuthSkipperPaths...),
 			))
 		}
+		// 匿名只读只覆盖监控数据；账户/审计/告警配置/Agent 更新设置与
+		// Agent 文件操作必须登录后再由 Casbin 与只读规则裁决。
+		app.Use(middleware.AnonymousReadAccessGuard())
 		if a.config.Casbin.Enable {
 			app.Use(middleware.OptionalCasbinMiddleware(
 				a.enforcer,
@@ -197,9 +202,11 @@ func (a *Router) registerWebSocketRoutes(app *fiber.App) {
 		return fiber.ErrUpgradeRequired
 	})
 
+	enforcer := a.webSocketEnforcer()
+
 	if a.config.App.NoAuth {
 		if a.config.Auth.Enable {
-			wsOptional := middleware.OptionalWebSocketUserAuthMiddleware(a.auth, a.sessionCookies)
+			wsOptional := middleware.OptionalWebSocketUserAuthMiddleware(a.auth, a.sessionCookies, a.authService, enforcer)
 			terminalHandler := websocket.New(a.terminalHandler.Handle)
 			// 匿名会话只允许读取容器日志；登录后恢复正常终端能力。
 			app.Get("/ws/terminal", wsOptional, func(c *fiber.Ctx) error {
@@ -207,38 +214,47 @@ func (a *Router) registerWebSocketRoutes(app *fiber.App) {
 					return fiber.ErrForbidden
 				}
 				return terminalHandler(c)
-			})
-			app.Get("/ws/:id", wsOptional, websocket.New(a.loggerHandler.Handler))
+			}).Name("终端会话")
+			app.Get("/ws/:id", wsOptional, websocket.New(a.loggerHandler.Handler)).Name("读取容器日志")
 			return
 		}
 		app.Get("/ws/terminal", func(c *fiber.Ctx) error {
 			return fiber.ErrForbidden
-		})
-		app.Get("/ws/:id", websocket.New(a.loggerHandler.Handler))
+		}).Name("终端会话")
+		app.Get("/ws/:id", websocket.New(a.loggerHandler.Handler)).Name("读取容器日志")
 		return
 	}
 
 	if a.config.Auth.Enable {
-		webSocketAuth := middleware.WebSocketUserAuthMiddleware(a.auth, a.sessionCookies)
+		webSocketAuth := middleware.WebSocketUserAuthMiddleware(a.auth, a.sessionCookies, a.authService, enforcer)
 		if a.config.App.ReadOnly {
 			app.Get("/ws/terminal", func(c *fiber.Ctx) error {
 				return fiber.ErrForbidden
-			})
+			}).Name("终端会话")
 		} else {
-			app.Get("/ws/terminal", webSocketAuth, websocket.New(a.terminalHandler.Handle))
+			app.Get("/ws/terminal", webSocketAuth, websocket.New(a.terminalHandler.Handle)).Name("终端会话")
 		}
-		app.Get("/ws/:id", webSocketAuth, websocket.New(a.loggerHandler.Handler))
+		app.Get("/ws/:id", webSocketAuth, websocket.New(a.loggerHandler.Handler)).Name("读取容器日志")
 		return
 	}
 
 	if a.config.App.ReadOnly {
 		app.Get("/ws/terminal", func(c *fiber.Ctx) error {
 			return fiber.ErrForbidden
-		})
+		}).Name("终端会话")
 	} else {
-		app.Get("/ws/terminal", websocket.New(a.terminalHandler.Handle))
+		app.Get("/ws/terminal", websocket.New(a.terminalHandler.Handle)).Name("终端会话")
 	}
-	app.Get("/ws/:id", websocket.New(a.loggerHandler.Handler))
+	app.Get("/ws/:id", websocket.New(a.loggerHandler.Handler)).Name("读取容器日志")
+}
+
+// webSocketEnforcer returns the Casbin enforcer only when authorization is
+// enabled, so handshakes are never rejected by policies that are not in force.
+func (a *Router) webSocketEnforcer() *casbin.SyncedEnforcer {
+	if a.config.Casbin.Enable {
+		return a.enforcer
+	}
+	return nil
 }
 
 // registerAPIRoutes registers all v1 API route groups.
@@ -248,6 +264,7 @@ func (a *Router) registerAPIRoutes(api fiber.Router) {
 	a.registerAccountRoutes(v1)
 	a.registerAgentListRoute(v1)
 	a.registerSystemRoutes(v1)
+	a.edition.registerRoutes(a, v1)
 	a.registerAuthRoutes(v1)
 	a.registerContainerRoutes(v1)
 	a.registerHostRoutes(v1)
@@ -333,8 +350,10 @@ func (a *Router) registerContainerRoutes(v1 fiber.Router) {
 func (a *Router) registerHostRoutes(v1 fiber.Router) {
 	g := v1.Group("host")
 	g.Get("/install", a.AgentInstallScript).Name("获取 Collia 安装脚本")
+	g.Get("/install/ca", a.AgentInstallCA).Name("下载 Collia 控制 CA")
 	g.Get("/install/package", a.AgentInstallPackage).Name("下载 Collia 安装包")
 	g.Get("/install/config", a.AgentInstallConfig).Name("下载 Collia 配置")
+	g.Get("/install/certs", a.AgentInstallCerts).Name("下载 Collia 证书")
 	g.Post("/get_install_token", a.AgentInstallToken).Name("获取 Collia 安装令牌")
 	g.Post("/report", a.reportSvc.HandleReport).Name("Agent 上报监控数据")
 	g.Get("/host_info", a.hostAPI.HostInfo).Name("获取主机信息")

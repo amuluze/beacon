@@ -25,7 +25,7 @@ import IconNetwork from '~icons/lucide/network'
 import { applyMonitorTimeRange, toMonitorSeriesPoint } from '@/utils/monitorChart'
 import type { MonitorTimeRange } from '@/utils/monitorChart'
 import { formatSampleClock } from '@/utils/monitorStale'
-import { resolveChartLegendTextColor, resolveChartPalette, resolveChartTokenValue } from '@/utils/chartTokens'
+import { chartLegendTextStyle, resolveChartPalette, resolveChartTokenValue, withChartAxisText } from '@/utils/chartTokens'
 
 // Agent switcher
 const { selectedAgentID: currentAgent, isAgentEmpty, agentParams, ensureSelectedAgent, loadAgents } = useAgentSelection({ immediate: false })
@@ -95,7 +95,7 @@ const cpuCores = ref(0)
 const cpuStale = ref(false)
 const cpuTimestamp = ref(0)
 const cpuFreshness = ref<Freshness>({ collected_at: 0, age_seconds: 0, stale: false, degraded: false })
-const cpuOption = reactive<EChartsOption>(cloneDeep(cpuTrendingOption))
+const cpuOption = reactive<EChartsOption>(withChartAxisText(cloneDeep(cpuTrendingOption)))
 async function renderCPUPercent(refreshID: number) {
   const { data } = await queryCPUInfo({ ...agentParams.value } as any)
   if (!isLatestRefresh(refreshID))
@@ -115,7 +115,7 @@ async function renderCPU(param: MonitorTimeRange, refreshID: number) {
   // §7.1 CPU 序列色取 chart-1 token
   const color = resolveChartPalette()[0]
   set(cpuOption, 'legend.data', ['CPU 使用率'])
-  set(cpuOption, 'legend.textStyle.color', resolveChartLegendTextColor())
+  set(cpuOption, 'legend.textStyle', chartLegendTextStyle())
   set(cpuOption, 'series', [{
     name: 'CPU 使用率',
     data: cpuData.map((item: any) => toMonitorSeriesPoint(item.timestamp, Number(item.value.toFixed(1)))),
@@ -129,7 +129,7 @@ async function renderCPU(param: MonitorTimeRange, refreshID: number) {
 // Memory
 const memInfo = ref({ percent: '0%', total: '0', used: '0', stale: false, timestamp: 0 })
 const memFreshness = ref<Freshness>({ collected_at: 0, age_seconds: 0, stale: false, degraded: false })
-const memOption = reactive<EChartsOption>(cloneDeep(memTrendingOption))
+const memOption = reactive<EChartsOption>(withChartAxisText(cloneDeep(memTrendingOption)))
 async function renderMemInfo(refreshID: number) {
   const { data } = await queryMemInfo({ ...agentParams.value } as any)
   if (!isLatestRefresh(refreshID))
@@ -150,7 +150,7 @@ async function renderMem(param: MonitorTimeRange, refreshID: number) {
   // §7.1 内存序列色取 accent-warning 语义色
   const color = resolveChartTokenValue('--am-accent-warning')
   set(memOption, 'legend.data', ['内存使用率'])
-  set(memOption, 'legend.textStyle.color', resolveChartLegendTextColor())
+  set(memOption, 'legend.textStyle', chartLegendTextStyle())
   set(memOption, 'series', [{
     name: '内存使用率',
     data: memData.map((item: any) => toMonitorSeriesPoint(item.timestamp, Number(item.value.toFixed(1)))),
@@ -182,8 +182,8 @@ const diskLatest = computed(() => {
 // 容量序列的最后采样时刻，供 disk_info 缺失时兜底标签时间。
 const diskSpaceLatestAt = ref(0)
 const diskTimestamp = computed(() => diskInfo.value.find(item => item.stale)?.timestamp || diskInfo.value[0]?.timestamp || diskSpaceLatestAt.value || 0)
-const diskOption = reactive<EChartsOption>(cloneDeep(diskTrendingOption))
-const diskSpaceOption = reactive<EChartsOption>(cloneDeep(diskSpaceTrendingOption))
+const diskOption = reactive<EChartsOption>(withChartAxisText(cloneDeep(diskTrendingOption)))
+const diskSpaceOption = reactive<EChartsOption>(withChartAxisText(cloneDeep(diskSpaceTrendingOption)))
 
 async function renderDiskInfo(refreshID: number) {
   const { data } = await queryDiskInfo({ ...agentParams.value } as any)
@@ -253,13 +253,13 @@ async function renderDisk(param: MonitorTimeRange, refreshID: number) {
     : { read: '-', write: '-' }
   const names = diskSeriesNames(data.usage.map((item: DiskUsage) => item.device))
   set(diskOption, 'legend.data', names.flatMap(name => [name.read, name.write]))
-  set(diskOption, 'legend.textStyle.color', resolveChartLegendTextColor())
+  set(diskOption, 'legend.textStyle', chartLegendTextStyle())
   set(diskOption, 'series', generateDiskSeriesData(data.usage, names))
 
   // 容量序列与 IO 序列同源同一批数据，不再额外发起请求。
   const devices = data.usage.map((item: DiskUsage) => item.device)
   set(diskSpaceOption, 'legend.data', devices)
-  set(diskSpaceOption, 'legend.textStyle.color', resolveChartLegendTextColor())
+  set(diskSpaceOption, 'legend.textStyle', chartLegendTextStyle())
   set(diskSpaceOption, 'series', generateDiskSpaceSeriesData(data.usage))
   // 容量 tooltip 在百分比后补绝对用量（如 `45.1 GB / 66.0 GB`），
   // 读的是 disk_info 同一批样本：百分比回答「占了多少比例」，字节数回答「还剩几个 G」。
@@ -288,7 +288,7 @@ async function renderDisk(param: MonitorTimeRange, refreshID: number) {
 // Network
 const netInfo = ref<{ ethernet: string, read: string, write: string }[]>([])
 const netTimestamp = ref(0)
-const netOption = reactive<EChartsOption>(cloneDeep(netTrendingOption))
+const netOption = reactive<EChartsOption>(withChartAxisText(cloneDeep(netTrendingOption)))
 async function renderNet(param: MonitorTimeRange, refreshID: number) {
   const { data } = await queryNetworkUsage(param as any)
   if (!isLatestRefresh(refreshID))
@@ -316,12 +316,12 @@ async function renderNet(param: MonitorTimeRange, refreshID: number) {
     series.push({ name: name.send, data: i.data.map((v: NetIO) => toMonitorSeriesPoint(v.timestamp, v.bytes_sent)), type: 'line', smooth: true, showSymbol: false, ...seriesColorStyle(palette[4]) })
   })
   set(netOption, 'legend.data', names.flatMap(name => [name.receive, name.send]))
-  set(netOption, 'legend.textStyle.color', resolveChartLegendTextColor())
+  set(netOption, 'legend.textStyle', chartLegendTextStyle())
   set(netOption, 'series', series)
 }
 
 // TCP 连接数：按主机统计，没有网卡维度，指标行给出总数与 ESTABLISHED。
-const netConnOption = reactive<EChartsOption>(cloneDeep(netConnTrendingOption))
+const netConnOption = reactive<EChartsOption>(withChartAxisText(cloneDeep(netConnTrendingOption)))
 const netConnInfo = ref<{ total: number, established: number, timeWait: number } | null>(null)
 const netConnTimestamp = ref(0)
 const netConnFreshness = ref<Freshness>({ collected_at: 0, age_seconds: 0, stale: false, degraded: false })
@@ -370,7 +370,7 @@ async function renderNetConn(param: MonitorTimeRange, refreshID: number) {
     },
   ]
   set(netConnOption, 'legend.data', ['连接总数', 'ESTABLISHED'])
-  set(netConnOption, 'legend.textStyle.color', resolveChartLegendTextColor())
+  set(netConnOption, 'legend.textStyle', chartLegendTextStyle())
   set(netConnOption, 'series', series)
 }
 

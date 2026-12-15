@@ -38,6 +38,13 @@ func NewFiberApp(config *Config, r IRouter) *fiber.App {
 		WriteTimeout: durationSeconds(config.Fiber.WriteTimeout, defaultWriteTimeout),
 		IdleTimeout:  durationSeconds(config.Fiber.IdleTimeout, defaultIdleTimeout),
 		BodyLimit:    defaultBodyLimit,
+		// 容器内 nginx 是唯一反向代理，经 127.0.0.1 回连应用；只信任该回环对端，
+		// 再用 nginx 覆写后的 X-Real-IP 还原真实客户端地址。否则所有请求的
+		// c.IP() 都是 127.0.0.1，登录限流会退化成全站共享桶。
+		ProxyHeader:             "X-Real-IP",
+		EnableTrustedProxyCheck: true,
+		EnableIPValidation:      true,
+		TrustedProxies:          []string{"127.0.0.1", "::1"},
 	}
 
 	app := fiber.New(fiberConfig)
@@ -71,7 +78,7 @@ func NewFiberApp(config *Config, r IRouter) *fiber.App {
 	app.Use("/", filesystem.New(filesystem.Config{
 		Root:       http.FS(web.FS),
 		PathPrefix: "/dist",
-		Browse:     true,
+		Browse:     false,
 	}))
 
 	err := r.Register(app)

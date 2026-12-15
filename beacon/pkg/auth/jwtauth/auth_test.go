@@ -13,6 +13,7 @@ import (
 
 	"beacon/pkg/auth"
 	"beacon/pkg/contextx"
+	"beacon/pkg/utils/uuid"
 	"beacon/service/model"
 	"common/database"
 
@@ -249,6 +250,55 @@ func TestParseToken_MalformedClaims(t *testing.T) {
 
 	if _, _, err := a.ParseToken(token, "access_token"); err != auth.ErrInvalidToken {
 		t.Fatalf("ParseToken legacy claims err = %v, want ErrInvalidToken", err)
+	}
+}
+
+// TestParseTokenRejectsStaleTokenVersion 验证改密/重置递增 token_version 后，
+// 此前签发的访问/刷新令牌立即失效，且停用用户无法继续使用会话。
+func TestParseTokenRejectsStaleTokenVersion(t *testing.T) {
+	db, err := database.NewDB(database.WithDBName(filepath.Join(t.TempDir(), "token-version")))
+	if err != nil {
+		t.Fatalf("new db: %v", err)
+	}
+	t.Cleanup(db.Close)
+	if err := db.AutoMigrate(&model.User{}); err != nil {
+		t.Fatalf("auto migrate: %v", err)
+	}
+	user := model.User{
+		ID:       uuid.MustUUID(),
+		Username: "version-user",
+		Password: "hash",
+		Status:   1,
+	}
+	if err := db.Create(&user).Error; err != nil {
+		t.Fatalf("create user: %v", err)
+	}
+
+	a := newTestJWTAuth(newFakeStore())
+	a.db = db
+	tokenInfo, err := a.GenerateToken(user.ID.String(), user.Username)
+	if err != nil {
+		t.Fatalf("GenerateToken: %v", err)
+	}
+	if _, _, err := a.ParseToken(tokenInfo.GetAccessToken(), "access_token"); err != nil {
+		t.Fatalf("fresh token rejected: %v", err)
+	}
+
+	if err := db.Model(&model.User{}).Where("id = ?", user.ID).Update("token_version", 1).Error; err != nil {
+		t.Fatal(err)
+	}
+	if _, _, err := a.ParseToken(tokenInfo.GetAccessToken(), "access_token"); err != auth.ErrInvalidToken {
+		t.Fatalf("stale access token err = %v, want ErrInvalidToken", err)
+	}
+	if _, _, err := a.ParseToken(tokenInfo.GetRefreshToken(), "refresh_token"); err != auth.ErrInvalidToken {
+		t.Fatalf("stale refresh token err = %v, want ErrInvalidToken", err)
+	}
+
+	if err := db.Model(&model.User{}).Where("id = ?", user.ID).Updates(map[string]interface{}{"token_version": 0, "status": 2}).Error; err != nil {
+		t.Fatal(err)
+	}
+	if _, _, err := a.ParseToken(tokenInfo.GetAccessToken(), "access_token"); err != auth.ErrInvalidToken {
+		t.Fatalf("disabled user token err = %v, want ErrInvalidToken", err)
 	}
 }
 

@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import type { Component } from 'vue'
 
-// 稿面 `BeaconDialogHeader`（DESIGN.md §11.1）：28×28 soft 图标块 + 标题（14/600）。
+// 稿面 `BeaconDialogHeader`（beacon/web/DESIGN.md §11.1）：28×28 soft 图标块 + 标题（14/600）。
 // 关闭入口由 Element Plus 的 header 关闭按钮承担，不在此组件内重复渲染。
 defineProps<{
   title: string

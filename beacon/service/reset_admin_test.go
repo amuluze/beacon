@@ -67,6 +67,9 @@ func TestResetAdminPasswordGeneratesTemporaryPassword(t *testing.T) {
 	if !admin.MustChangePassword {
 		t.Fatal("reset-admin must force a password change at next login")
 	}
+	if admin.TokenVersion != 1 {
+		t.Fatalf("TokenVersion = %d, want 1 after reset (old sessions must be revoked)", admin.TokenVersion)
+	}
 
 	var audits []model.Audit
 	if err := db.Where("operate = ?", "reset admin password").Find(&audits).Error; err != nil {

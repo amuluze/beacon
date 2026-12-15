@@ -1,3 +1,8 @@
+overrides:
+  '@babel/parser': 7.29.14
+  '@babel/types': 7.29.14
+  source-map-js: 1.2.4
+
 allowBuilds:
   '@parcel/watcher': true
   esbuild: true

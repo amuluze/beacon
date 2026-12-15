@@ -1,6 +1,9 @@
 package service
 
 import (
+	"io"
+	"net"
+	"net/http"
 	"net/http/httptest"
 	"strings"
 	"testing"
@@ -9,11 +12,76 @@ import (
 	"github.com/gofiber/fiber/v2"
 )
 
+// ipRouter 暴露 c.IP()，用于验证反向代理下的真实客户端地址。
+type ipRouter struct{}
+
+func (ipRouter) Register(app *fiber.App) error {
+	app.Get("/client-ip", func(c *fiber.Ctx) error { return c.SendString(c.IP()) })
+	return nil
+}
+
 // noopRouter 是测试用的最小 IRouter，不注册任何路由，
 // 仅用于验证 NewFiberApp 的中间件挂载（如 pprof gate）。
 type noopRouter struct{}
 
 func (noopRouter) Register(app *fiber.App) error { return nil }
+
+// TestFiberTrustsOnlyBundledProxyForRealIP 验证只信任回环代理并读取 nginx
+// 覆写后的 X-Real-IP；否则所有请求的 c.IP() 都会退化为 127.0.0.1，
+// 登录限流与按 IP 审计失去区分度。
+func TestFiberTrustsOnlyBundledProxyForRealIP(t *testing.T) {
+	app := NewFiberApp(&Config{App: App{Env: "development"}}, ipRouter{})
+	defer func() { _ = app.Shutdown() }()
+
+	cfg := app.Config()
+	if cfg.ProxyHeader != "X-Real-IP" {
+		t.Fatalf("ProxyHeader = %q, want X-Real-IP", cfg.ProxyHeader)
+	}
+	if !cfg.EnableTrustedProxyCheck || !cfg.EnableIPValidation {
+		t.Fatalf("trusted proxy/IP validation 未启用: %+v", cfg)
+	}
+	if len(cfg.TrustedProxies) != 2 || cfg.TrustedProxies[0] != "127.0.0.1" || cfg.TrustedProxies[1] != "::1" {
+		t.Fatalf("TrustedProxies = %#v, want loopback only", cfg.TrustedProxies)
+	}
+}
+
+// TestFiberRestoresClientIPFromRealIPHeader 使用真实回环监听验证：来自
+// 受信 nginx（127.0.0.1）的 X-Real-IP 会替换 TCP 对端地址。
+func TestFiberRestoresClientIPFromRealIPHeader(t *testing.T) {
+	app := NewFiberApp(&Config{App: App{Env: "development"}}, ipRouter{})
+	listener, err := net.Listen("tcp", "127.0.0.1:0")
+	if err != nil {
+		t.Fatalf("listen: %v", err)
+	}
+	serveErr := make(chan error, 1)
+	go func() { serveErr <- app.Listener(listener) }()
+	t.Cleanup(func() {
+		if err := app.Shutdown(); err != nil {
+			t.Errorf("shutdown: %v", err)
+		}
+		if err := <-serveErr; err != nil {
+			t.Errorf("listener: %v", err)
+		}
+	})
+
+	req, err := http.NewRequest(http.MethodGet, "http://"+listener.Addr().String()+"/client-ip", nil)
+	if err != nil {
+		t.Fatalf("new request: %v", err)
+	}
+	req.Header.Set("X-Real-IP", "203.0.113.10")
+	resp, err := http.DefaultClient.Do(req)
+	if err != nil {
+		t.Fatalf("request: %v", err)
+	}
+	defer resp.Body.Close()
+	body, err := io.ReadAll(resp.Body)
+	if err != nil {
+		t.Fatalf("read body: %v", err)
+	}
+	if got := strings.TrimSpace(string(body)); got != "203.0.113.10" {
+		t.Fatalf("client IP = %q, want 203.0.113.10", got)
+	}
+}
 
 // TestPprofDisabledInProduction 验证生产模式下 /debug/pprof 不被挂载（404），
 // 防止运行时内存/goroutine 信息无鉴权泄漏或被用于 DoS。

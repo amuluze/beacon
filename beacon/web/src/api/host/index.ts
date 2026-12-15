@@ -56,6 +56,7 @@ export async function queryNetConnUsage(param: NetTrendingArgs) {
     return request.get<NetConnUsageResult>('/api/v1/host/net_conn_trending', param)
 }
 
-export async function getInstallToken() {
-    return request.post<InstallTokenResult>('/api/v1/host/get_install_token', {})
+export async function getInstallToken(node?: string) {
+    const query = node ? `?node=${encodeURIComponent(node)}` : ''
+    return request.post<InstallTokenResult>(`/api/v1/host/get_install_token${query}`, {})
 }

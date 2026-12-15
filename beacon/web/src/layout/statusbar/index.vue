@@ -93,7 +93,7 @@ watch(selectedAgentID, () => {
   flex: 0 0 var(--am-statusbar-height);
   height: var(--am-statusbar-height);
   min-height: var(--am-statusbar-height);
-  padding: 0 var(--am-spacing-lg);
+  padding: 12px var(--am-spacing-lg);
   display: flex;
   align-items: center;
   justify-content: space-between;
@@ -159,5 +159,4 @@ watch(selectedAgentID, () => {
     white-space: nowrap;
   }
 }
-
 </style>

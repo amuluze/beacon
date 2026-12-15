@@ -7,7 +7,7 @@
 // * 主题配置
 export const themeConfig: Record<Theme.ThemeType, { [ key: string ]: string }> = {
     light: {
-        // Design tokens from .pen/beacon.ax
+        // Design tokens from the console design source
         '--am-surface-primary': '#FFFFFF',
         '--am-surface-secondary': '#F1F5F9',
         '--am-surface-card': '#F8FAFC',
@@ -32,8 +32,13 @@ export const themeConfig: Record<Theme.ThemeType, { [ key: string ]: string }> =
         '--am-accent-danger-soft': '#FEF2F2',
         '--am-foreground-on-accent': '#FFFFFF',
         '--am-overlay-scrim': '#0F172A66',
-        '--am-shadow-subtle': '0 1px 2px rgba(15, 23, 42, 0.04)',
-        '--am-shadow-raised': '0 10px 28px rgba(15, 23, 42, 0.08)',
+        '--am-shadow-strong': '#00000066',
+        '--am-shadow-medium': '#0F172A26',
+        '--am-shadow-soft': '#0F172A1A',
+        '--am-shadow-ambient': '#0F172A0A',
+        '--am-shadow-float': '#0F172A14',
+        '--am-shadow-subtle': '0 1px 2px var(--am-shadow-ambient)',
+        '--am-shadow-raised': '0 10px 28px var(--am-shadow-float)',
         '--am-topbar-height': '56px',
         '--am-statusbar-height': '44px',
         '--am-radius-xs': '4px',
@@ -127,8 +132,13 @@ export const themeConfig: Record<Theme.ThemeType, { [ key: string ]: string }> =
         '--am-accent-danger-soft': '#3B1416',
         '--am-foreground-on-accent': '#0F172A',
         '--am-overlay-scrim': '#000000B3',
-        '--am-shadow-subtle': 'none',
-        '--am-shadow-raised': '0 12px 32px rgba(0, 0, 0, 0.28)',
+        '--am-shadow-strong': '#00000066',
+        '--am-shadow-medium': '#0F172A26',
+        '--am-shadow-soft': '#0F172A1A',
+        '--am-shadow-ambient': '#00000000',
+        '--am-shadow-float': '#00000047',
+        '--am-shadow-subtle': '0 1px 2px var(--am-shadow-ambient)',
+        '--am-shadow-raised': '0 12px 32px var(--am-shadow-float)',
         '--am-topbar-height': '56px',
         '--am-statusbar-height': '44px',
         '--am-radius-xs': '4px',

@@ -65,15 +65,15 @@ tasks:
   amd64:
     desc: Build linux/amd64 Docker image into local Docker
     cmds:
-      - docker buildx build --platform linux/amd64 -f Dockerfile --build-arg APK_REPOSITORY={{default "" .APK_REPOSITORY}} --build-arg BEACON_VERSION={{.BEACON_VERSION}} --build-arg COLLIA_VERSION={{.COLLIA_VERSION}} -t {{.IMAGE}}:{{.TAG}} -o type=docker ..
+      - docker buildx build --platform linux/amd64 -f Dockerfile --build-arg APK_REPOSITORY={{default "" .APK_REPOSITORY}} --build-arg GO_BUILD_TAGS={{default "" .GO_BUILD_TAGS}} --build-arg BEACON_VERSION={{.BEACON_VERSION}} --build-arg COLLIA_VERSION={{.COLLIA_VERSION}} -t {{.IMAGE}}:{{.TAG}} -o type=docker ..
 
   arm64:
     desc: Build linux/arm64 Docker image into local Docker
     cmds:
-      - docker buildx build --platform linux/arm64 -f Dockerfile --build-arg APK_REPOSITORY={{default "" .APK_REPOSITORY}} --build-arg BEACON_VERSION={{.BEACON_VERSION}} --build-arg COLLIA_VERSION={{.COLLIA_VERSION}} -t {{.IMAGE_ARM}}:{{.TAG}} -o type=docker ..
+      - docker buildx build --platform linux/arm64 -f Dockerfile --build-arg APK_REPOSITORY={{default "" .APK_REPOSITORY}} --build-arg GO_BUILD_TAGS={{default "" .GO_BUILD_TAGS}} --build-arg BEACON_VERSION={{.BEACON_VERSION}} --build-arg COLLIA_VERSION={{.COLLIA_VERSION}} -t {{.IMAGE_ARM}}:{{.TAG}} -o type=docker ..
 
   build:
     desc: Build and push amd64/arm64 Docker images to Aliyun and Docker Hub (maintainer release task; requires registry credentials)
     cmds:
-      - docker buildx build --platform linux/amd64 -f Dockerfile --build-arg APK_REPOSITORY={{default "" .APK_REPOSITORY}} --build-arg BEACON_VERSION={{.BEACON_VERSION}} --build-arg COLLIA_VERSION={{.COLLIA_VERSION}} --provenance=false --sbom=0 -t {{.IMAGE}}:{{.TAG}} -t {{.DOCKERHUB_IMAGE}}:{{.TAG}} .. --push
-      - docker buildx build --platform linux/arm64 -f Dockerfile --build-arg APK_REPOSITORY={{default "" .APK_REPOSITORY}} --build-arg BEACON_VERSION={{.BEACON_VERSION}} --build-arg COLLIA_VERSION={{.COLLIA_VERSION}} --provenance=false --sbom=0 -t {{.IMAGE_ARM}}:{{.TAG}} -t {{.DOCKERHUB_IMAGE_ARM}}:{{.TAG}} .. --push
+      - docker buildx build --platform linux/amd64 -f Dockerfile --build-arg APK_REPOSITORY={{default "" .APK_REPOSITORY}} --build-arg GO_BUILD_TAGS={{default "" .GO_BUILD_TAGS}} --build-arg BEACON_VERSION={{.BEACON_VERSION}} --build-arg COLLIA_VERSION={{.COLLIA_VERSION}} --provenance=false --sbom=0 -t {{.IMAGE}}:{{.TAG}} -t {{.DOCKERHUB_IMAGE}}:{{.TAG}} .. --push
+      - docker buildx build --platform linux/arm64 -f Dockerfile --build-arg APK_REPOSITORY={{default "" .APK_REPOSITORY}} --build-arg GO_BUILD_TAGS={{default "" .GO_BUILD_TAGS}} --build-arg BEACON_VERSION={{.BEACON_VERSION}} --build-arg COLLIA_VERSION={{.COLLIA_VERSION}} --provenance=false --sbom=0 -t {{.IMAGE_ARM}}:{{.TAG}} -t {{.DOCKERHUB_IMAGE_ARM}}:{{.TAG}} .. --push

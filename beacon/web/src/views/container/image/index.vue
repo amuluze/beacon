@@ -121,17 +121,17 @@ const { t } = useI18n()
         <div class="am-table-operator">
             <!-- 每个 Tab 只有一个实心主操作，其余降级为普通/警示按需出现 -->
             <div class="am-table-operator__left">
-                <el-button type="primary" size="small" :disabled="!selectedAgentID" @click="pullImage({ title: 'image.pullImage', imageName: '', update: search })">
-                    <svg-icon icon-class="download" />
-                    {{ t('image.pullImage') }}
+                <el-button type="warning" plain size="small" :disabled="!selectedAgentID" @click="pruneImage({ title: 'image.pruneImage', update: search })">
+                    <svg-icon icon-class="delete" />
+                    {{ t('image.pruneImage') }}
                 </el-button>
                 <el-button plain size="small" :disabled="!selectedAgentID" @click="importImage({ title: 'image.importImage', update: search })">
                     <svg-icon icon-class="upload" />
                     {{ t('image.importImage') }}
                 </el-button>
-                <el-button type="warning" plain size="small" :disabled="!selectedAgentID" @click="pruneImage({ title: 'image.pruneImage', update: search })">
-                    <svg-icon icon-class="delete" />
-                    {{ t('image.pruneImage') }}
+                <el-button type="primary" size="small" :disabled="!selectedAgentID" @click="pullImage({ title: 'image.pullImage', imageName: '', update: search })">
+                    <svg-icon icon-class="download" />
+                    {{ t('image.pullImage') }}
                 </el-button>
                 <el-input
                     v-model="keyword"
@@ -163,20 +163,20 @@ const { t } = useI18n()
                 ref="tableRef"
                 v-loading="loading"
                 :data="tableData as Image[]"
-                :header-cell-style="{ height: '44px', fontSize: '13px', color: 'var(--am-foreground-primary)', background: 'var(--am-surface-secondary)' }"
+                :header-cell-style="{ height: '44px', fontSize: '11px', fontWeight: '600', color: 'var(--am-foreground-secondary)', background: 'var(--am-surface-secondary)' }"
                 height="100%"
                 border
                 @selection-change="handleSelectionChange"
             >
                 <el-table-column type="selection" :selectable="selectable" width="44" />
-                <el-table-column prop="name" :label="t('image.imageName')" align="center" show-overflow-tooltip fixed sortable />
+                <el-table-column prop="name" :label="t('image.imageName')" align="center" class-name="am-cell-strong" show-overflow-tooltip fixed sortable />
                 <el-table-column prop="number" :label="t('image.containerNum')" align="center" show-overflow-tooltip width="100" sortable />
-                <el-table-column prop="tag" :label="t('image.imageTag')" align="center" show-overflow-tooltip width="140" />
+                <el-table-column prop="tag" :label="t('image.imageTag')" align="center" class-name="am-cell-primary" show-overflow-tooltip width="140" />
                 <el-table-column prop="created" :label="t('image.createTime')" align="center" width="200" />
                 <el-table-column prop="size" :label="t('image.imageSize')" align="center" width="120" />
                 <el-table-column :label="t('image.operator')" width="120" fixed="right" align="center">
                     <template #default="scope">
-                        <el-button type="danger" size="small" text :disabled="!selectedAgentID || scope.row.number > 0" @click="deleteImage({ title: 'image.deleteImage', id: scope.row.id, update: search })">
+                        <el-button type="danger" size="small" text class="am-danger-chip" :disabled="!selectedAgentID || scope.row.number > 0" @click="deleteImage({ title: 'image.deleteImage', id: scope.row.id, update: search })">
                             <svg-icon icon-class="delete" />
                             {{ t('image.delete') }}
                         </el-button>
@@ -195,5 +195,28 @@ const { t } = useI18n()
 <style scoped lang="scss">
 .am-table-operator__search {
   width: 240px;
+}
+
+:deep(.am-cell-strong .cell) {
+  color: var(--am-foreground-primary);
+  font-weight: 500;
+}
+
+:deep(.am-cell-primary .cell) {
+  color: var(--am-accent-primary);
+  font-weight: 500;
+}
+
+.am-danger-chip {
+  padding: 4px 8px;
+  color: var(--am-accent-danger);
+  background: var(--am-accent-danger-soft);
+  border-radius: var(--am-radius-sm);
+  font-size: var(--am-font-xs);
+}
+
+.am-danger-chip:hover:not(.is-disabled) {
+  color: var(--am-accent-danger);
+  background: var(--am-accent-danger-soft);
 }
 </style>

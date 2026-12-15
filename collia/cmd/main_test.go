@@ -42,3 +42,39 @@ func TestUnitFileExists(t *testing.T) {
 		t.Fatal("existing unit file not detected")
 	}
 }
+
+func TestScanConfig(t *testing.T) {
+	cases := []struct {
+		name string
+		args []string
+		want string
+	}{
+		{"short flag", []string{"-c", "/tmp/a.yml"}, "/tmp/a.yml"},
+		{"long flag", []string{"--config", "/tmp/b.yml"}, "/tmp/b.yml"},
+		{"long equals", []string{"--config=/tmp/c.yml"}, "/tmp/c.yml"},
+		{"short equals", []string{"-c=/tmp/d.yml"}, "/tmp/d.yml"},
+		{"missing value", []string{"--config"}, ""},
+		{"unknown only", []string{"--verbose"}, ""},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			if got := scanConfig(tc.args); got != tc.want {
+				t.Fatalf("scanConfig(%q) = %q, want %q", tc.args, got, tc.want)
+			}
+		})
+	}
+}
+
+func TestConfigFromArgsFallsBackToDefault(t *testing.T) {
+	if got := configFromArgs(nil); got != defaultCfg {
+		t.Fatalf("configFromArgs(nil) = %q, want %q", got, defaultCfg)
+	}
+	if got := configFromArgs([]string{"-c", "/tmp/x.yml"}); got != "/tmp/x.yml" {
+		t.Fatalf("configFromArgs explicit = %q", got)
+	}
+}
+
+func TestColliaServiceStopWithoutStartIsSafe(t *testing.T) {
+	svc := &colliaService{}
+	svc.Stop()
+}

@@ -33,9 +33,10 @@ const (
 //   - TokenType 显式区分 access/refresh，不依赖 Subject 字段顺序。
 type userClaims struct {
 	jwt.RegisteredClaims
-	UserID    string `json:"uid"`
-	Username  string `json:"uname"`
-	TokenType string `json:"ttype"`
+	UserID       string `json:"uid"`
+	Username     string `json:"uname"`
+	TokenType    string `json:"ttype"`
+	TokenVersion int    `json:"tver"`
 }
 
 type JWTAuth struct {
@@ -52,7 +53,7 @@ func New(store Storer, db *database.DB, opts ...Option) *JWTAuth {
 	return &JWTAuth{opts: &o, store: store, db: db}
 }
 
-func (a *JWTAuth) generateAccessToken(userID string, username string) (string, error) {
+func (a *JWTAuth) generateAccessToken(userID string, username string, tokenVersion int) (string, error) {
 	now := time.Now()
 
 	claims := userClaims{
@@ -61,9 +62,10 @@ func (a *JWTAuth) generateAccessToken(userID string, username string) (string, e
 			ExpiresAt: jwt.NewNumericDate(now.Add(time.Duration(a.opts.expired) * time.Second)),
 			NotBefore: jwt.NewNumericDate(now),
 		},
-		UserID:    userID,
-		Username:  username,
-		TokenType: accessTokenType,
+		UserID:       userID,
+		Username:     username,
+		TokenType:    accessTokenType,
+		TokenVersion: tokenVersion,
 	}
 
 	token := jwt.NewWithClaims(a.opts.signingMethod, claims)
@@ -82,7 +84,7 @@ func (a *JWTAuth) generateAccessToken(userID string, username string) (string, e
 	return tokenString, nil
 }
 
-func (a *JWTAuth) generateRefreshToken(userID string, username string) (string, error) {
+func (a *JWTAuth) generateRefreshToken(userID string, username string, tokenVersion int) (string, error) {
 	now := time.Now()
 
 	claims := userClaims{
@@ -91,9 +93,10 @@ func (a *JWTAuth) generateRefreshToken(userID string, username string) (string, 
 			ExpiresAt: jwt.NewNumericDate(now.Add(time.Duration(a.opts.refreshExpired) * time.Second)),
 			NotBefore: jwt.NewNumericDate(now),
 		},
-		UserID:    userID,
-		Username:  username,
-		TokenType: refreshTokenType,
+		UserID:       userID,
+		Username:     username,
+		TokenType:    refreshTokenType,
+		TokenVersion: tokenVersion,
 	}
 
 	token := jwt.NewWithClaims(a.opts.signingMethod, claims)
@@ -111,13 +114,18 @@ func (a *JWTAuth) generateRefreshToken(userID string, username string) (string, 
 	return tokenString, nil
 }
 
-// GenerateToken 生成令牌
+// GenerateToken 生成令牌。TokenVersion 从用户表读取；数据库不可用时
+// 返回错误而不是签发无法吊销的令牌。
 func (a *JWTAuth) GenerateToken(userID string, username string) (auth.TokenInfo, error) {
-	accessToken, err := a.generateAccessToken(userID, username)
+	version, err := a.currentTokenVersion(userID)
 	if err != nil {
 		return nil, err
 	}
-	refreshToken, err := a.generateRefreshToken(userID, username)
+	accessToken, err := a.generateAccessToken(userID, username, version)
+	if err != nil {
+		return nil, err
+	}
+	refreshToken, err := a.generateRefreshToken(userID, username, version)
 	if err != nil {
 		_ = a.DestroyToken(accessToken)
 		return nil, err
@@ -139,6 +147,34 @@ func (a *JWTAuth) parseToken(tokenString string) (*userClaims, error) {
 		return nil, auth.ErrInvalidToken
 	}
 	return claims, nil
+}
+
+// currentTokenVersion 读取用户当前令牌版本；nil DB（单元测试）按 0 处理。
+func (a *JWTAuth) currentTokenVersion(userID string) (int, error) {
+	if a.db == nil {
+		return 0, nil
+	}
+	var user model.User
+	if err := a.db.Select("token_version").Where("id = ?", userID).First(&user).Error; err != nil {
+		return 0, fmt.Errorf("query token version: %w", err)
+	}
+	return user.TokenVersion, nil
+}
+
+// checkSessionVersion 校验令牌声明的版本、用户状态与数据库当前值一致。
+// 这是改密/重置后让旧会话立即失效的持久化依据；内存 token store 只负责登出。
+func (a *JWTAuth) checkSessionVersion(claims *userClaims) error {
+	if a.db == nil {
+		return nil
+	}
+	var user model.User
+	if err := a.db.Select("token_version", "status").Where("id = ?", claims.UserID).First(&user).Error; err != nil {
+		return auth.ErrInvalidToken
+	}
+	if user.Status != 1 || user.TokenVersion != claims.TokenVersion {
+		return auth.ErrInvalidToken
+	}
+	return nil
 }
 
 func (a *JWTAuth) callStore(fn func(Storer) error) error {
@@ -183,6 +219,9 @@ func (a *JWTAuth) ParseToken(tokenString string, tokenType string) (string, stri
 	}
 	if claims.UserID == "" || claims.Username == "" || claims.TokenType == "" {
 		return "", "", auth.ErrInvalidToken
+	}
+	if err := a.checkSessionVersion(claims); err != nil {
+		return "", "", err
 	}
 
 	var wantType string

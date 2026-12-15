@@ -90,7 +90,7 @@ async function submit() {
                     <dt class="am-upgrade-agent__label">
                         {{ t('agent.upgradeCurrentVersionLabel') }}
                     </dt>
-                    <dd class="am-upgrade-agent__value">
+                    <dd class="am-upgrade-agent__value am-upgrade-agent__value--current">
                         {{ props.version || '-' }}
                     </dd>
                 </div>
@@ -130,10 +130,13 @@ async function submit() {
   }
 
   &__facts {
+    display: flex;
+    flex-direction: column;
+    gap: var(--am-spacing-sm);
     margin: 0;
-    padding: 12px 16px;
+    padding: var(--am-spacing-md);
     background: var(--am-surface-secondary);
-    border-radius: 6px;
+    border-radius: var(--am-radius-sm);
   }
 
   &__fact {
@@ -141,15 +144,11 @@ async function submit() {
     align-items: center;
     justify-content: space-between;
     gap: var(--am-spacing-md);
-
-    & + & {
-      margin-top: 8px;
-    }
   }
 
   &__label {
     margin: 0;
-    font-size: 12px;
+    font-size: var(--am-font-sm);
     color: var(--am-foreground-muted);
     white-space: nowrap;
   }
@@ -158,25 +157,37 @@ async function submit() {
     margin: 0;
     min-width: 0;
     overflow: hidden;
+    color: var(--am-foreground-secondary);
     font-family: 'Geist Mono', 'SFMono-Regular', Consolas, monospace;
-    font-size: 12px;
-    font-weight: 500;
-    color: var(--am-foreground-primary);
+    font-size: var(--am-font-sm);
+    font-weight: 400;
     text-overflow: ellipsis;
     white-space: nowrap;
+
+    &--current {
+      color: var(--am-accent-primary);
+    }
   }
 
   &__tips {
-    margin: 16px 0 0;
-    padding: 12px 16px;
+    display: flex;
+    flex-direction: column;
+    gap: var(--am-spacing-sm);
+    margin: var(--am-spacing-md) 0 0;
+    padding: 0;
     list-style: none;
-    background: var(--am-surface-secondary);
-    border-radius: 6px;
 
     li {
-      font-size: 12px;
-      line-height: 1.8;
-      color: var(--am-foreground-secondary);
+      color: var(--am-foreground-muted);
+      line-height: 1.5;
+    }
+
+    li:first-child {
+      font-size: var(--am-font-xs);
+    }
+
+    li:last-child {
+      font-size: var(--am-font-sm);
     }
   }
 }

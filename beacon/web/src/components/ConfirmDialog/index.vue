@@ -32,13 +32,16 @@ const props = withDefaults(defineProps<{
   // If true, only renders the footer confirm button as a primary action
   // (used for risky confirmations on Start / Stop / Restart).
   confirmation?: boolean
-  // Width override for the dialog (defaults to the 480 ladder rung from DESIGN §11.1).
+  // Footer confirm button color; risky actions keep danger, prune-style actions use primary.
+  confirmType?: 'danger' | 'primary'
+  // Width override for the dialog (defaults to the 480 ladder rung from beacon/web/DESIGN.md §11.1).
   width?: string
   // Imperative callers may hand the async action to the dialog so it can own
   // the loading state and keep the dialog open when the action rejects.
   confirmAction?: () => Promise<unknown> | unknown
 }>(), {
   confirmation: false,
+  confirmType: 'danger',
   width: '480px',
   i18nPrefix: 'common',
 })
@@ -114,12 +117,13 @@ defineExpose({
             <DialogHeader :title="title ? t(title) : ''" :icon="badge" />
         </template>
         <span>{{ messageText }}</span>
+        <slot />
         <template #footer>
             <span class="dialog-footer">
                 <el-button :disabled="loading" @click="dialogVisible = false">
                     {{ cancelLabel }}
                 </el-button>
-                <el-button v-if="confirmation" type="danger" :loading="loading" @click="onConfirm">
+                <el-button v-if="confirmation" :type="confirmType" :loading="loading" @click="onConfirm">
                     {{ confirmLabel }}
                 </el-button>
             </span>

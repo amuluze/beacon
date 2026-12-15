@@ -6,6 +6,7 @@ import (
 	"crypto/sha256"
 	"crypto/subtle"
 	"encoding/base64"
+	"encoding/hex"
 	"errors"
 	"fmt"
 	"net/http"
@@ -33,9 +34,12 @@ const (
 )
 
 // issueEphemeralInstallToken 签发短时安装令牌：
-// bpit.<expires-unix>.<base64url(nonce24)>.<base64url(hmac-sha256(K, 前三段))>。
-// HMAC 密钥 K 即静态安装令牌——轮换静态令牌会同时吊销全部已签发短时令牌。
-func issueEphemeralInstallToken(staticToken string, ttlSeconds int, now time.Time) (string, int64, error) {
+//   - 未指定 node（兼容模式）：bpit.<expires>.<nonce>.<sig>
+//   - 指定 node：bpit.<expires>.<base64url(node)>.<nonce>.<sig>
+//
+// HMAC 密钥即静态安装令牌——轮换静态令牌会同时吊销全部已签发短时令牌。
+// 带 node 的令牌只能用于该节点的 config/certs 等安装端点。
+func issueEphemeralInstallToken(staticToken string, ttlSeconds int, node string, now time.Time) (string, int64, error) {
 	if staticToken == "" {
 		return "", 0, errors.New("static install token not configured")
 	}
@@ -47,40 +51,89 @@ func issueEphemeralInstallToken(staticToken string, ttlSeconds int, now time.Tim
 		return "", 0, fmt.Errorf("read randomness: %w", err)
 	}
 	expiresAt := now.Unix() + int64(ttlSeconds)
-	body := ephemeralInstallTokenPrefix + strconv.FormatInt(expiresAt, 10) + "." + base64.RawURLEncoding.EncodeToString(nonce)
+	body := ephemeralInstallTokenPrefix + strconv.FormatInt(expiresAt, 10)
+	if node != "" {
+		body += "." + base64.RawURLEncoding.EncodeToString([]byte(node))
+	}
+	body += "." + base64.RawURLEncoding.EncodeToString(nonce)
 	mac := hmac.New(sha256.New, []byte(staticToken))
 	mac.Write([]byte(body))
 	return body + "." + base64.RawURLEncoding.EncodeToString(mac.Sum(nil)), expiresAt, nil
 }
 
-// verifyEphemeralInstallToken 校验短时安装令牌；非短时格式或任何校验失败
-// 一律返回 false，不区分失败原因，避免向调用方泄露校验细节。
-func verifyEphemeralInstallToken(staticToken, raw string, now time.Time) bool {
+// verifyEphemeralInstallToken 校验短时安装令牌，返回令牌绑定的 node
+// （空表示未绑定）与是否通过。任何失败都不区分原因，避免泄露校验细节。
+func verifyEphemeralInstallToken(staticToken, raw string, now time.Time) (node string, scoped bool, ok bool) {
 	if !strings.HasPrefix(raw, ephemeralInstallTokenPrefix) {
-		return false
+		return "", false, false
 	}
 	parts := strings.Split(raw, ".")
-	if len(parts) != 4 {
-		return false
+	if len(parts) != 4 && len(parts) != 5 {
+		return "", false, false
 	}
-	expiresAt, err := strconv.ParseInt(parts[1], 10, 64)
-	if err != nil {
-		return false
+	expPart := parts[1]
+	noncePart := ""
+	sigPart := ""
+	if len(parts) == 4 {
+		noncePart = parts[2]
+		sigPart = parts[3]
+	} else {
+		encodedNode, err := base64.RawURLEncoding.DecodeString(parts[2])
+		if err != nil || !isSafeInstallName(string(encodedNode)) {
+			return "", false, false
+		}
+		node = string(encodedNode)
+		scoped = true
+		noncePart = parts[3]
+		sigPart = parts[4]
 	}
-	if now.Unix() >= expiresAt {
-		return false
+	expiresAt, err := strconv.ParseInt(expPart, 10, 64)
+	if err != nil || now.Unix() >= expiresAt {
+		return "", false, false
 	}
-	nonce, err := base64.RawURLEncoding.DecodeString(parts[2])
+	nonce, err := base64.RawURLEncoding.DecodeString(noncePart)
 	if err != nil || len(nonce) == 0 || len(nonce) > 64 {
-		return false
+		return "", false, false
 	}
-	gotSig, err := base64.RawURLEncoding.DecodeString(parts[3])
+	gotSig, err := base64.RawURLEncoding.DecodeString(sigPart)
 	if err != nil {
-		return false
+		return "", false, false
 	}
 	mac := hmac.New(sha256.New, []byte(staticToken))
-	mac.Write([]byte(parts[0] + "." + parts[1] + "." + parts[2]))
-	return subtle.ConstantTimeCompare(gotSig, mac.Sum(nil)) == 1
+	mac.Write([]byte(strings.Join(parts[:len(parts)-1], ".")))
+	if subtle.ConstantTimeCompare(gotSig, mac.Sum(nil)) != 1 {
+		return "", false, false
+	}
+	return node, scoped, true
+}
+
+const (
+	// agentTokenPrefix 标识按 Agent 派生的长期节点令牌，避免安装配置下发
+	// 全局静态 install/report token。
+	agentTokenPrefix = "bpat.v1."
+	// 常量分隔 join/report 两个用途，防止同一静态密钥下跨用途复用令牌。
+	agentTokenPurposeJoin   = "join"
+	agentTokenPurposeReport = "report"
+)
+
+// deriveAgentToken 由部署期静态密钥按用途与 Agent 标识派生稳定令牌。
+// 轮换静态密钥会同时吊销全部节点令牌；同一节点的重复安装得到同一令牌。
+func deriveAgentToken(secret, purpose, agentID string) string {
+	if secret == "" || agentID == "" {
+		return ""
+	}
+	mac := hmac.New(sha256.New, []byte(secret))
+	mac.Write([]byte(agentTokenPrefix + purpose + "\x00" + agentID))
+	return agentTokenPrefix + base64.RawURLEncoding.EncodeToString(mac.Sum(nil))
+}
+
+// validAgentToken 校验按 Agent 派生令牌；秘密或 Agent 为空时一律拒绝。
+func validAgentToken(secret, purpose, agentID, token string) bool {
+	expected := deriveAgentToken(secret, purpose, agentID)
+	if expected == "" || token == "" {
+		return false
+	}
+	return subtle.ConstantTimeCompare([]byte(token), []byte(expected)) == 1
 }
 
 var safeInstallNamePattern = regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9._-]*$`)
@@ -104,11 +157,13 @@ func (a *Router) AgentInstallScript(ctx *fiber.Ctx) error {
 	}
 
 	ctx.Type("sh")
-	return ctx.Status(http.StatusOK).SendString(buildAgentInstallScript(baseURL, node))
+	return ctx.Status(http.StatusOK).SendString(buildAgentInstallScript(baseURL, node, a.config.Control.TLS.Enable))
 }
 
 func (a *Router) AgentInstallPackage(ctx *fiber.Ctx) error {
-	if err := a.verifyAgentInstallToken(ctx); err != nil {
+	// 新安装脚本在 package URL 上携带 node，使绑定节点的短时令牌不能跨节点
+	// 下载；旧脚本不带 node 时仅兼容未绑定令牌（scoped token 会被拒绝）。
+	if err := a.verifyAgentInstallToken(ctx, ctx.Query("node")); err != nil {
 		return err
 	}
 
@@ -128,17 +183,77 @@ func (a *Router) AgentInstallPackage(ctx *fiber.Ctx) error {
 }
 
 func (a *Router) AgentInstallConfig(ctx *fiber.Ctx) error {
-	if err := a.verifyAgentInstallToken(ctx); err != nil {
-		return err
-	}
-
 	node := ctx.Query("node")
 	if node == "" || !isSafeInstallName(node) {
 		return fiber.NewError(http.StatusBadRequest, "invalid node")
 	}
+	if err := a.verifyAgentInstallToken(ctx, node); err != nil {
+		return err
+	}
 
 	ctx.Type("yaml")
 	return ctx.Status(http.StatusOK).SendString(a.buildColliaConfig(node))
+}
+
+func (a *Router) AgentInstallCerts(ctx *fiber.Ctx) error {
+	node := ctx.Query("node")
+	if node == "" || !isSafeInstallName(node) {
+		return fiber.NewError(http.StatusBadRequest, "invalid node")
+	}
+	if err := a.verifyAgentInstallToken(ctx, node); err != nil {
+		return err
+	}
+
+	if a.certManager != nil && a.config.AgentInstall.TLSEnable {
+		certsPath, err := a.certManager.GenerateAgentCertPackage(node)
+		if err != nil {
+			return fiber.NewError(http.StatusInternalServerError, err.Error())
+		}
+		return ctx.Status(http.StatusOK).Download(certsPath, node+"-certs.tar.gz")
+	}
+
+	certsPath, err := safeJoin(a.agentInstallPackageDir(), "certs", node+".tar.gz")
+	if err != nil {
+		return fiber.NewError(http.StatusBadRequest, err.Error())
+	}
+	if _, err := os.Stat(certsPath); err != nil {
+		return fiber.NewError(http.StatusNotFound, "collia cert package not found")
+	}
+	return ctx.Status(http.StatusOK).Download(certsPath, node+"-certs.tar.gz")
+}
+
+// AgentInstallCA exposes only the public control-plane CA certificate. It is
+// intentionally token-free so a fresh host can bootstrap trust before it has
+// the install token. The certificate is safe to publish; the matching private
+// key never leaves the server cert directory.
+func (a *Router) AgentInstallCA(ctx *fiber.Ctx) error {
+	if !a.config.AgentInstall.Enable || !a.config.AgentInstall.TLSEnable || a.certManager == nil {
+		return fiber.ErrNotFound
+	}
+	caPath, err := a.certManager.ControlCAPath()
+	if err != nil {
+		return fiber.NewError(http.StatusNotFound, err.Error())
+	}
+	ctx.Set("Cache-Control", "no-store")
+	// 静态文件中间件会先为未命中的路径写入 404；显式设为 200，避免
+	// SendFile 保留该状态码导致下载成功但响应仍是 404。
+	return ctx.Status(http.StatusOK).SendFile(caPath)
+}
+
+func (a *Router) agentInstallCAFingerprint() string {
+	if a.certManager == nil || !a.config.AgentInstall.TLSEnable {
+		return ""
+	}
+	caPath, err := a.certManager.ControlCAPath()
+	if err != nil {
+		return ""
+	}
+	raw, err := os.ReadFile(caPath)
+	if err != nil {
+		return ""
+	}
+	sum := sha256.Sum256(raw)
+	return hex.EncodeToString(sum[:])
 }
 
 func (a *Router) AgentInstallToken(ctx *fiber.Ctx) error {
@@ -148,10 +263,15 @@ func (a *Router) AgentInstallToken(ctx *fiber.Ctx) error {
 	if a.config.AgentInstall.Token == "" {
 		return fiber.NewError(http.StatusServiceUnavailable, "install token not configured")
 	}
+	node := ctx.Query("node")
+	if node != "" && !isSafeInstallName(node) {
+		return fiber.NewError(http.StatusBadRequest, "invalid node")
+	}
 	ctx.Set("Cache-Control", "no-store")
 	data := fiber.Map{}
 	// TokenTTL < 0 显式回退静态令牌（兼容模式）；否则签发短时令牌，
-	// 默认 30 分钟，静态令牌不再直接暴露给控制台。
+	// 默认 30 分钟，静态令牌不再直接暴露给控制台。指定 node 时令牌只能
+	// 用于该节点的安装端点；不指定 node 保留旧版未绑定行为。
 	if a.config.AgentInstall.TokenTTL < 0 {
 		data["token"] = a.config.AgentInstall.Token
 	} else {
@@ -159,17 +279,25 @@ func (a *Router) AgentInstallToken(ctx *fiber.Ctx) error {
 		if ttl == 0 {
 			ttl = defaultInstallTokenTTLSeconds
 		}
-		token, expiresAt, err := issueEphemeralInstallToken(a.config.AgentInstall.Token, ttl, time.Now())
+		token, expiresAt, err := issueEphemeralInstallToken(a.config.AgentInstall.Token, ttl, node, time.Now())
 		if err != nil {
 			return fiber.NewError(http.StatusServiceUnavailable, "issue install token failed")
 		}
 		data["token"] = token
 		data["expires_at"] = expiresAt
+		if node != "" {
+			data["node"] = node
+		}
+	}
+	if fingerprint := a.agentInstallCAFingerprint(); fingerprint != "" {
+		data["ca_fingerprint"] = fingerprint
 	}
 	return fiberx.Success(ctx, data)
 }
 
-func (a *Router) verifyAgentInstallToken(ctx *fiber.Ctx) error {
+// verifyAgentInstallToken 校验安装端点令牌。node 为端点声明的目标节点；
+// 绑定 node 的短时令牌只能用于同一节点，未绑定令牌与静态令牌保持兼容。
+func (a *Router) verifyAgentInstallToken(ctx *fiber.Ctx, node string) error {
 	if !a.config.AgentInstall.Enable {
 		return fiber.ErrNotFound
 	}
@@ -183,9 +311,11 @@ func (a *Router) verifyAgentInstallToken(ctx *fiber.Ctx) error {
 	if token == "" {
 		return fiber.NewError(http.StatusUnauthorized, "invalid install token")
 	}
-	// 双通道：短时令牌（过期 + HMAC 常量时间）或静态令牌（常量时间比较）。
-	// 上报端点不在本函数管辖内，只认静态令牌，实现令牌分域。
-	if verifyEphemeralInstallToken(a.config.AgentInstall.Token, token, time.Now()) {
+	// 短时令牌（过期 + HMAC 常量时间 + 可选 node 绑定）或静态令牌。
+	if scopedNode, scoped, ok := verifyEphemeralInstallToken(a.config.AgentInstall.Token, token, time.Now()); ok {
+		if scoped && scopedNode != node {
+			return fiber.NewError(http.StatusUnauthorized, "invalid install token")
+		}
 		return nil
 	}
 	if subtle.ConstantTimeCompare([]byte(token), []byte(a.config.AgentInstall.Token)) != 1 {
@@ -196,9 +326,24 @@ func (a *Router) verifyAgentInstallToken(ctx *fiber.Ctx) error {
 
 func (a *Router) buildColliaConfig(node string) string {
 	reportURL := ""
+	controlServer := "127.0.0.1:17000"
+	agentTLSEnable := a.config.Control.TLS.Enable
+	controlPort := a.config.AgentInstall.ControlPort
+	if controlPort == 0 {
+		controlPort = 17000
+	}
+	if socket := strings.TrimSpace(a.config.AgentInstall.ControlSocket); socket != "" {
+		// 单机部署：Agent 经宿主侧 Unix Socket 接入，本机链路无需 mTLS。
+		controlServer = "unix://" + socket
+		agentTLSEnable = false
+	} else if a.config.AgentInstall.PublicBaseURL != "" {
+		controlServer = extractHost(a.config.AgentInstall.PublicBaseURL) + ":" + strconv.Itoa(controlPort)
+	}
 	if a.config.AgentInstall.PublicBaseURL != "" {
 		reportURL = a.config.AgentInstall.PublicBaseURL + "/api/v1/host/report"
 	}
+	joinToken := deriveAgentToken(controlJoinToken(a.config), agentTokenPurposeJoin, node)
+	reportToken := deriveAgentToken(a.config.AgentInstall.Token, agentTokenPurposeReport, node)
 
 	upgradeKeyLine := ""
 	if keys := splitPublicKeys(a.config.AgentUpdate.PublicKey); len(keys) == 1 {
@@ -212,14 +357,15 @@ func (a *Router) buildColliaConfig(node string) string {
 		upgradeKeyLine = b.String()
 	}
 
-	// 单机部署：Agent 经宿主侧 Unix Socket 接入（AgentInstall.ControlSocket，
-	// 由 validateTransportSecurity 保证非空），本机链路无需 mTLS。
-	controlServer := "unix://" + a.config.AgentInstall.ControlSocket
 	return fmt.Sprintf(`control:
   server: %s
   agent_id: %s
   join_token: "%s"
-%slog:
+%s  tls:
+    enable: %t
+    cert_dir: %s
+    server_name: beacon/collia
+log:
   output: /data/beacon/logs/collia/collia.log
   level: info
   rotation: 1
@@ -245,7 +391,7 @@ variables:
   host_prefix: /data/beacon
   container_prefix: /
   node: %s
-`, controlServer, node, controlJoinToken(a.config), upgradeKeyLine, reportURL, a.config.AgentInstall.Token, node, node)
+`, controlServer, node, joinToken, upgradeKeyLine, agentTLSEnable, a.config.AgentInstall.CertDir, reportURL, reportToken, node, node)
 }
 
 func (a *Router) agentInstallPackageDir() string {
@@ -267,7 +413,15 @@ func requestBaseURL(ctx *fiber.Ctx) string {
 	return strings.TrimRight(scheme+"://"+host, "/")
 }
 
-func buildAgentInstallScript(baseURL string, node string) string {
+func buildAgentInstallScript(baseURL string, node string, tlsEnable bool) string {
+	certInstall := ""
+	if tlsEnable {
+		certInstall = `
+mkdir -p /etc/collia/certs
+download "$BASE_URL/api/v1/host/install/certs?node=$NODE" "$WORKDIR/certs.tar.gz"
+tar -xzf "$WORKDIR/certs.tar.gz" -C /etc/collia/certs
+`
+	}
 	return fmt.Sprintf(`#!/bin/sh
 set -eu
 umask 077
@@ -275,11 +429,14 @@ umask 077
 BASE_URL=%s
 NODE=%s
 TOKEN=""
+CA_FILE=""
 
 while [ "$#" -gt 0 ]; do
   case "$1" in
     --token=*) TOKEN="${1#*=}" ;;
     --token) shift; TOKEN="${1:-}" ;;
+    --ca-file=*) CA_FILE="${1#*=}" ;;
+    --ca-file) shift; CA_FILE="${1:-}" ;;
     *) echo "unknown argument: $1" >&2; exit 1 ;;
   esac
   shift
@@ -287,6 +444,11 @@ done
 
 if [ -z "$TOKEN" ]; then
   echo "missing --token" >&2
+  exit 1
+fi
+
+if [ -n "$CA_FILE" ] && [ ! -r "$CA_FILE" ]; then
+  echo "CA file is not readable: $CA_FILE" >&2
   exit 1
 fi
 
@@ -305,6 +467,11 @@ trap cleanup EXIT
 download() {
   attempt=1
   while [ "$attempt" -le 3 ]; do
+    # --ca-file 是显式信任锚：先用它验证，避免先以系统信任库发起
+    # 携带安装令牌的请求；自签部署也不会先打印一条误导性的 SSL 错误。
+    if [ -n "$CA_FILE" ] && curl -fsSL --cacert "$CA_FILE" -H "X-Install-Token: $TOKEN" "$1" -o "$2" 2>/dev/null; then
+      return 0
+    fi
     if curl -fsSL -H "X-Install-Token: $TOKEN" "$1" -o "$2" 2>/dev/null; then
       return 0
     fi
@@ -315,13 +482,16 @@ download() {
     attempt=$((attempt + 1))
   done
   echo "下载失败：$1" >&2
+  echo "  若服务端使用自签证书，请通过 --ca-file 指定控制 CA，或先把 CA 导入系统信任库" >&2
+  echo "  （/usr/local/share/ca-certificates/<ca>.crt，然后 update-ca-certificates）" >&2
   exit 1
 }
 
 mkdir -p /etc/collia /data/beacon/collia/storage /data/beacon/logs/collia /usr/sbin
 
-download "$BASE_URL/api/v1/host/install/package?arch=$ARCH" "$WORKDIR/collia"
+download "$BASE_URL/api/v1/host/install/package?arch=$ARCH&node=$NODE" "$WORKDIR/collia"
 download "$BASE_URL/api/v1/host/install/config?node=$NODE" "$WORKDIR/config.yml"
+%s
 
 install -m 0755 "$WORKDIR/collia" /usr/sbin/collia
 install -m 0600 "$WORKDIR/config.yml" /etc/collia/config.yml
@@ -346,8 +516,8 @@ if ! collia start; then
   exit 1
 fi
 
-echo "collia installed and started, reverse tunnel -> unix socket"
-`, shellQuote(baseURL), shellQuote(node))
+echo "collia installed and started, reverse tunnel -> $BASE_URL"
+`, shellQuote(baseURL), shellQuote(node), certInstall)
 }
 
 func isSafeInstallName(s string) bool {

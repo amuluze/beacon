@@ -663,12 +663,16 @@ func TestContainerService_NetworkList(t *testing.T) {
 }
 
 // TestContainerService_RejectsProtectedContainerOperations 验证受保护容器的
-// 启动、停止、重启与删除在服务端被拒绝，且请求不会下发到目标 Agent。
+// 更新、启动、停止、重启与删除在服务端被拒绝，且请求不会下发到目标 Agent。
 func TestContainerService_RejectsProtectedContainerOperations(t *testing.T) {
 	operations := []struct {
 		name string
 		call func(*ContainerService, context.Context) error
 	}{
+		{"update", func(s *ContainerService, ctx context.Context) error {
+			_, err := s.ContainerUpdate(ctx, schema.ContainerUpdateArgs{ContainerID: "cid"})
+			return err
+		}},
 		{"start", func(s *ContainerService, ctx context.Context) error {
 			return s.ContainerStart(ctx, schema.ContainerStartArgs{ContainerID: "cid"})
 		}},
@@ -691,6 +695,10 @@ func TestContainerService_RejectsProtectedContainerOperations(t *testing.T) {
 					return protectedName, nil
 				}
 				dispatched := false
+				repo.ContainerUpdateFn = func(_ context.Context, _ rpcSchema.ContainerUpdateArgs) (rpcSchema.ContainerUpdateReply, error) {
+					dispatched = true
+					return rpcSchema.ContainerUpdateReply{}, nil
+				}
 				repo.ContainerStartFn = func(_ context.Context, _ rpcSchema.ContainerStartArgs) error {
 					dispatched = true
 					return nil

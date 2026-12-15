@@ -20,6 +20,25 @@ func newMemoryDB(t *testing.T) *DB {
 	return &DB{raw}
 }
 
+func TestNewDBRejectsUnknownTypeInsteadOfFallingBackToSQLite(t *testing.T) {
+	for _, dbType := range []string{"postgresql", "maria", "sqlite3"} {
+		if _, err := NewDB(WithType(dbType), WithDBName(t.TempDir()+"/beacon")); err == nil {
+			t.Fatalf("NewDB(%q) succeeded, want fail-fast error", dbType)
+		}
+	}
+}
+
+func TestNewDBNormalizesTypeCase(t *testing.T) {
+	db, err := NewDB(WithType(" SQLite "), WithDBName(t.TempDir()+"/beacon"))
+	if err != nil {
+		t.Fatalf("NewDB with mixed-case sqlite: %v", err)
+	}
+	t.Cleanup(db.Close)
+	if err := db.Ping(); err != nil {
+		t.Fatalf("Ping: %v", err)
+	}
+}
+
 func TestDB_Ping_Success(t *testing.T) {
 	db := newMemoryDB(t)
 	if err := db.Ping(); err != nil {

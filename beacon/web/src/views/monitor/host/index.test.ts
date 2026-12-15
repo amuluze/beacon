@@ -308,6 +308,13 @@ describe('host monitor chart legends and series colors', () => {
         const options = chartOptions(wrapper)
         const [cpu, mem, disk, net] = options
 
+        // ECharts 6 图例默认在底部，会压住时间轴；主机图卡统一固定在绘图区右上方。
+        options.forEach((option) => {
+            expect(option.legend.left).toBe('right')
+            expect(option.legend.top).toBe(0)
+            expect(option.legend.bottom).toBe('auto')
+        })
+
         // 单序列卡：CPU 取 chart-1，内存取 accent-warning
         expect(cpu.legend.data).toEqual(['CPU 使用率'])
         expect(cpu.series[0].lineStyle.color).toBe('#0A7C79')

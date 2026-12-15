@@ -46,6 +46,9 @@ var adminOnlyResourcesMap = map[string]struct{}{
 	"测试企业微信告警":        {},
 	"升级 Collia":       {},
 	"更新 Agent 自动更新设置": {},
+	"激活许可证":           {},
+	"解绑许可证":           {},
+	"终端会话":            {},
 }
 
 var thresholds = []model.AlarmThreshold{
@@ -149,7 +152,7 @@ func (a *Prepare) InitAccount(app *fiber.App) error {
 
 	for _, routers := range app.Stack() {
 		for _, router := range routers {
-			if router.Path == "/" || (router.Method != "GET" && router.Method != "POST") {
+			if router.Path == "/" || (router.Method != "GET" && router.Method != "POST" && router.Method != "DELETE") {
 				continue
 			}
 

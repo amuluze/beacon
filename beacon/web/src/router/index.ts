@@ -49,6 +49,10 @@ router.beforeEach(async (to, _, next) => {
     if (isAuthenticated && isAnonymous && to.name === 'change-password') {
         return next({ name: 'monitor' })
     }
+    // 匿名只读不含设置工作区；账户深链同样落到监控页，避免请求被服务端 401。
+    if (isAuthenticated && isAnonymous && (to.path === '/setting' || to.path.startsWith('/setting/') || to.path.startsWith('/account'))) {
+        return next({ name: 'monitor' })
+    }
     if (isAuthenticated && mustChangePassword && to.name !== 'change-password') {
         return next({ name: 'change-password' })
     }

@@ -138,7 +138,7 @@ describe('setting workspace', () => {
         expect(tabLabels(wrapper)).toEqual(['menu.setting', 'menu.probeManager', 'audit.title'])
     })
 
-    it('exposes permission tabs to anonymous read-only sessions', () => {
+    it('exposes permission tabs to read-only sessions', () => {
         stubStore.user.userInfo = { name: '', isAdmin: 0, readOnly: true }
 
         const wrapper = mountWorkspace()

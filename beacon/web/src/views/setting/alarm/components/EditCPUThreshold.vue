@@ -26,6 +26,7 @@ const dialogVisible = computed({
       emit('close')
   },
 })
+const originalThreshold = props.threshold.threshold
 const form = reactive<AlarmThreshold>({ ...props.threshold })
 const loading = shallowRef(false)
 const durationOptions = Array.from({ length: 9 }, (_, index) => index + 2)
@@ -53,22 +54,32 @@ async function submit() {
         <template #header>
             <DialogHeader :title="t(props.title ?? 'setting.cpuAlarmThreshold')" :icon="IconGauge" />
         </template>
-        <el-form :model="form" label-position="top">
-            <el-form-item :label="t('setting.cpuAlarmThreshold')">
-                <div class="threshold-row">
+        <div class="am-threshold">
+            <div class="am-threshold__panel">
+                <div class="am-threshold__row">
                     <span>{{ t('setting.cpuUsage') }}</span>
-                    <el-select v-model="form.duration">
+                    <el-select v-model="form.duration" size="small" class="am-threshold__duration">
                         <el-option v-for="duration in durationOptions" :key="duration" :value="duration" :label="`${duration} 分钟`" />
                     </el-select>
                     <span>{{ t('setting.over') }}</span>
-                    <el-input v-model="form.threshold">
-                        <template #append>
+                    <el-input v-model="form.threshold" size="small" class="am-threshold__value">
+                        <template #suffix>
                             %
                         </template>
                     </el-input>
                 </div>
-            </el-form-item>
-        </el-form>
+                <p class="am-threshold__hint">
+                    {{ t('setting.alarmThresholdSettingTips') }}
+                </p>
+            </div>
+            <div class="am-threshold__current">
+                <span class="am-threshold__label">{{ t('setting.currentThreshold') }}</span>
+                <span class="am-threshold__field">{{ originalThreshold }}%</span>
+                <p class="am-threshold__note">
+                    {{ t('setting.cpuThresholdApplyHint') }}
+                </p>
+            </div>
+        </div>
         <template #footer>
             <el-button @click="dialogVisible = false">
                 {{ t('setting.cancel') }}
@@ -81,11 +92,78 @@ async function submit() {
 </template>
 
 <style scoped lang="scss">
-.threshold-row {
-  display: grid;
-  grid-template-columns: auto 110px auto minmax(120px, 1fr);
-  gap: var(--am-spacing-sm);
+.am-threshold {
+  display: flex;
+  flex-direction: column;
+  gap: var(--am-spacing-md);
+}
+
+.am-threshold__panel {
+  display: flex;
+  flex-direction: column;
+  gap: var(--am-spacing-md);
+  padding: var(--am-spacing-md);
+  background: var(--am-surface-secondary);
+  border-radius: var(--am-radius-sm);
+}
+
+.am-threshold__row {
+  display: flex;
+  flex-wrap: wrap;
   align-items: center;
-  width: 100%;
+  gap: var(--am-spacing-sm);
+  color: var(--am-foreground-secondary);
+  font-size: var(--am-font-sm);
+}
+
+.am-threshold__duration {
+  width: 96px;
+}
+
+.am-threshold__value {
+  width: 92px;
+}
+
+.am-threshold__value :deep(.el-input__wrapper) {
+  min-height: 32px;
+}
+
+.am-threshold__hint,
+.am-threshold__note {
+  margin: 0;
+  color: var(--am-foreground-muted);
+  line-height: 1.55;
+}
+
+.am-threshold__hint {
+  font-size: var(--am-font-xs);
+}
+
+.am-threshold__note {
+  font-size: var(--am-font-sm);
+}
+
+.am-threshold__current {
+  display: flex;
+  flex-direction: column;
+  gap: var(--am-spacing-xs);
+}
+
+.am-threshold__label {
+  color: var(--am-foreground-muted);
+  font-size: var(--am-font-sm);
+  font-weight: 500;
+}
+
+.am-threshold__field {
+  display: flex;
+  align-items: center;
+  height: 36px;
+  padding: 0 12px;
+  color: var(--am-foreground-primary);
+  background: var(--am-surface-inset);
+  border: 1px solid var(--am-border-primary);
+  border-radius: var(--am-radius-sm);
+  font-size: var(--am-font-sm);
 }
 </style>

@@ -11,6 +11,7 @@ import (
 	"net/url"
 	"os"
 	"path/filepath"
+	"regexp"
 	"strconv"
 	"strings"
 	"sync"
@@ -45,17 +46,23 @@ var (
 	ErrDowngradeBlocked     = stderrors.New("collia downgrade is not allowed")
 	ErrInvalidAgentVersion  = stderrors.New("invalid agent version")
 	ErrInvalidTargetVersion = stderrors.New("invalid target collia version")
+	ErrInvalidAgentID       = stderrors.New("invalid agent id for collia upgrade")
 )
 
+// InstallTokenIssuer issues a short-lived install token bound to agentID. The
+// updater never carries a deployment-wide static token, so every upgrade gets
+// a freshly scoped credential.
+type InstallTokenIssuer func(agentID string) (string, error)
+
 type UpdateConfig struct {
-	Enable        bool
-	TargetVersion string
-	Timeout       time.Duration
-	MaxConcurrent int
-	RetryInterval time.Duration
-	PublicBaseURL string
-	InstallToken  string
-	PackageDir    string
+	Enable            bool
+	TargetVersion     string
+	Timeout           time.Duration
+	MaxConcurrent     int
+	RetryInterval     time.Duration
+	PublicBaseURL     string
+	IssueInstallToken InstallTokenIssuer
+	PackageDir        string
 }
 
 type UpdateResult struct {
@@ -109,8 +116,8 @@ func NewUpdater(config UpdateConfig, caller updateCaller, db *database.DB) (*Upd
 		if config.PublicBaseURL == "" {
 			return nil, fmt.Errorf("collia updater public base URL is empty")
 		}
-		if config.InstallToken == "" {
-			return nil, fmt.Errorf("collia updater install token is empty")
+		if config.IssueInstallToken == nil {
+			return nil, fmt.Errorf("collia updater install token issuer is not configured")
 		}
 	}
 
@@ -202,8 +209,8 @@ func (u *Updater) validateManualConfig() error {
 	if u.config.PublicBaseURL == "" {
 		return fmt.Errorf("collia updater public base URL is empty")
 	}
-	if u.config.InstallToken == "" {
-		return fmt.Errorf("collia updater install token is empty")
+	if u.config.IssueInstallToken == nil {
+		return fmt.Errorf("collia updater install token issuer is not configured")
 	}
 	if u.caller == nil || u.db == nil {
 		return ErrUpdaterUnavailable
@@ -280,6 +287,13 @@ func (u *Updater) execute(ctx context.Context, info tunnelpkg.AgentInfo) (Update
 		return result, u.auditPreflightFailure(info.AgentID, err)
 	}
 
+	// 安装令牌会绑定该 Agent 的节点名，必须与安装端点的安全名称约束一致；
+	// 不合法时在签发和 RPC 之前拒绝，避免为不可信节点名签发凭证。
+	if !isSafeInstallName(info.AgentID) {
+		err = fmt.Errorf("%w: %q", ErrInvalidAgentID, info.AgentID)
+		return result, u.auditPreflightFailure(info.AgentID, err)
+	}
+
 	arch, err := u.resolveArch(info.AgentID, info.Arch)
 	if err != nil {
 		return result, u.auditPreflightFailure(info.AgentID, err)
@@ -301,7 +315,14 @@ func (u *Updater) execute(ctx context.Context, info tunnelpkg.AgentInfo) (Update
 	if err != nil {
 		return result, u.auditPreflightFailure(info.AgentID, err)
 	}
-	downloadURL, err := u.downloadURL(arch)
+	installToken, err := u.config.IssueInstallToken(info.AgentID)
+	if err != nil {
+		return result, u.auditPreflightFailure(info.AgentID, fmt.Errorf("issue install token: %w", err))
+	}
+	if strings.TrimSpace(installToken) == "" {
+		return result, u.auditPreflightFailure(info.AgentID, stderrors.New("issue install token: issuer returned empty token"))
+	}
+	downloadURL, err := u.downloadURL(arch, info.AgentID)
 	if err != nil {
 		return result, u.auditPreflightFailure(info.AgentID, err)
 	}
@@ -316,7 +337,7 @@ func (u *Updater) execute(ctx context.Context, info tunnelpkg.AgentInfo) (Update
 		SHA256:       checksum,
 		Signature:    signature,
 		Version:      u.config.TargetVersion,
-		InstallToken: u.config.InstallToken,
+		InstallToken: installToken,
 	}
 	var reply rpcSchema.UpgradeAgentReply
 	callCtx := contextx.NewAgentID(ctx, info.AgentID)
@@ -417,7 +438,15 @@ func packageSignature(packagePath string) (string, error) {
 	return strings.TrimSpace(string(raw)), nil
 }
 
-func (u *Updater) downloadURL(arch string) (string, error) {
+// safeInstallNamePattern 与安装端点的 node 校验保持一致：AgentID 会作为
+// 安装令牌绑定节点写入下载 URL，必须满足文件系统安全名称约束。
+var safeInstallNamePattern = regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9._-]*$`)
+
+func isSafeInstallName(name string) bool {
+	return safeInstallNamePattern.MatchString(name)
+}
+
+func (u *Updater) downloadURL(arch, agentID string) (string, error) {
 	base, err := url.Parse(u.config.PublicBaseURL)
 	if err != nil || base.Scheme == "" || base.Host == "" {
 		return "", fmt.Errorf("invalid collia public base URL")
@@ -425,6 +454,7 @@ func (u *Updater) downloadURL(arch string) (string, error) {
 	base.Path = strings.TrimRight(base.Path, "/") + "/api/v1/host/install/package"
 	query := base.Query()
 	query.Set("arch", arch)
+	query.Set("node", agentID)
 	base.RawQuery = query.Encode()
 	return base.String(), nil
 }

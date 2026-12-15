@@ -37,4 +37,16 @@ esac
 if [ "$#" -eq 0 ]; then
     set -- /usr/bin/supervisord -n -c /etc/supervisor/supervisord.conf
 fi
+
+# 容器默认以 root 启动仅用于修正 bind mount 属主；随后把 PID 1 降权到 app。
+# nginx 通过文件 capability 绑定 80，beacon 监听 8000/17000，均无需 root。
+if [ "$(id -u)" = "0" ]; then
+    mkdir -p /app/logs /app/data \
+        /app/run/nginx/client_body /app/run/nginx/proxy /app/run/nginx/fastcgi \
+        /app/run/nginx/uwsgi /app/run/nginx/scgi
+    chown -R app:app /app/logs /app/data /app/run
+    # 预置证书目录可能是只读 bind mount；已有证书只需可读，修正失败不阻断启动。
+    chown -R app:app /etc/beacon/control-certs 2>/dev/null || true
+    exec su-exec app "$@"
+fi
 exec "$@"

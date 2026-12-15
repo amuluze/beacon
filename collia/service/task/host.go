@@ -9,8 +9,19 @@ import (
 	"collia/pkg/psutil"
 )
 
+// 采集函数变量化，便于单元测试注入故障与确定性数据；生产路径仍直连 psutil。
+var (
+	getSystemInfo = psutil.GetSystemInfo
+	getCPUPercent = psutil.GetCPUPercent
+	getCPUCount   = psutil.GetCPUCount
+	getMemInfo    = psutil.GetMemInfo
+	getDiskInfo   = psutil.GetDiskInfo
+	getDiskIO     = psutil.GetDiskIO
+	getNetworkIO  = psutil.GetNetworkIO
+)
+
 func (a *Task) HostTask() (*HostReport, error) {
-	info, err := psutil.GetSystemInfo()
+	info, err := getSystemInfo()
 	if err != nil {
 		return nil, err
 	}
@@ -26,12 +37,12 @@ func (a *Task) HostTask() (*HostReport, error) {
 }
 
 func (a *Task) CPUTask() (*CPUReport, error) {
-	cpuPercent, err := psutil.GetCPUPercent()
+	cpuPercent, err := getCPUPercent()
 	if err != nil {
 		return nil, err
 	}
 	// 核数只作为指标值的上下文补充，采集失败不影响百分比上报。
-	cpuCount, countErr := psutil.GetCPUCount()
+	cpuCount, countErr := getCPUCount()
 	if countErr != nil {
 		cpuCount = 0
 	}
@@ -39,7 +50,7 @@ func (a *Task) CPUTask() (*CPUReport, error) {
 }
 
 func (a *Task) MemoryTask() (*MemoryReport, error) {
-	memPercent, memTotal, memUsed, err := psutil.GetMemInfo()
+	memPercent, memTotal, memUsed, err := getMemInfo()
 	if err != nil {
 		return nil, err
 	}
@@ -51,8 +62,8 @@ func (a *Task) MemoryTask() (*MemoryReport, error) {
 }
 
 func (a *Task) DiskTask() ([]*DiskReport, error) {
-	diskInfo, infoErr := psutil.GetDiskInfo(a.devices)
-	diskIOMap, ioErr := psutil.GetDiskIO(a.devices)
+	diskInfo, infoErr := getDiskInfo(a.devices)
+	diskIOMap, ioErr := getDiskIO(a.devices)
 	var reports []*DiskReport
 	interval := a.safeInterval()
 
@@ -87,7 +98,7 @@ func (a *Task) DiskTask() ([]*DiskReport, error) {
 }
 
 func (a *Task) NetTask() ([]*NetReport, error) {
-	netMap, err := psutil.GetNetworkIO(a.ethernet)
+	netMap, err := getNetworkIO(a.ethernet)
 	var reports []*NetReport
 	interval := a.safeInterval()
 	for eth, info := range netMap {

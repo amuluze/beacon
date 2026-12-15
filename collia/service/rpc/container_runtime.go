@@ -18,6 +18,7 @@ type containerMutationManager interface {
 	CreateContainer(ctx context.Context, containerName, imageName, networkName string, ports, volumes, environments, commands []string, labels map[string]string) (string, error)
 	StartContainer(ctx context.Context, containerID string) error
 	StopContainer(ctx context.Context, containerID string) error
+	RestartContainer(ctx context.Context, containerID string) error
 	DeleteContainer(ctx context.Context, containerID string) error
 	RenameContainer(ctx context.Context, containerID, newName string) error
 }
@@ -64,6 +65,66 @@ func findContainer(containers []docker.ContainerSummary, containerID string) (do
 	return matches[0], nil
 }
 
+// protectedContainerName 是系统保留容器名，比对前统一 trim + lower-case。
+const protectedContainerName = "beacon"
+
+// errProtectedContainer 表示目标容器属于系统保留容器，控制面变更必须被拒绝。
+var errProtectedContainer = errors.New("container is protected")
+
+// assertContainerNameMutable 拒绝操作系统保留容器。名称取自 Docker 运行时的
+// 实际容器，因此服务端记录或缓存过期都无法绕过最终保护。
+func assertContainerNameMutable(name string) error {
+	if strings.ToLower(strings.TrimSpace(name)) == protectedContainerName {
+		return fmt.Errorf("%w: %s", errProtectedContainer, name)
+	}
+	return nil
+}
+
+// ensureContainerMutable 以运行时实际容器名执行保护检查。
+// 列表或查找失败时返回错误（fail-closed），避免无法确认保护状态时放行变更。
+func ensureContainerMutable(ctx context.Context, manager containerMutationManager, containerID string) (docker.ContainerSummary, error) {
+	containers, err := manager.ListContainer(ctx)
+	if err != nil {
+		return docker.ContainerSummary{}, fmt.Errorf("list containers: %w", err)
+	}
+	container, err := findContainer(containers, containerID)
+	if err != nil {
+		return docker.ContainerSummary{}, err
+	}
+	if err := assertContainerNameMutable(container.Name); err != nil {
+		return docker.ContainerSummary{}, err
+	}
+	return container, nil
+}
+
+func startContainer(ctx context.Context, manager containerMutationManager, containerID string) error {
+	if _, err := ensureContainerMutable(ctx, manager, containerID); err != nil {
+		return err
+	}
+	return manager.StartContainer(ctx, containerID)
+}
+
+func stopContainer(ctx context.Context, manager containerMutationManager, containerID string) error {
+	if _, err := ensureContainerMutable(ctx, manager, containerID); err != nil {
+		return err
+	}
+	return manager.StopContainer(ctx, containerID)
+}
+
+func restartContainer(ctx context.Context, manager containerMutationManager, containerID string) error {
+	if _, err := ensureContainerMutable(ctx, manager, containerID); err != nil {
+		return err
+	}
+	return manager.RestartContainer(ctx, containerID)
+}
+
+func deleteContainer(ctx context.Context, manager containerMutationManager, containerID string) error {
+	if _, err := ensureContainerMutable(ctx, manager, containerID); err != nil {
+		return err
+	}
+	return manager.DeleteContainer(ctx, containerID)
+}
+
 func rollbackContainer(ctx context.Context, manager containerMutationManager, old docker.ContainerSummary, backupName, newContainerID string, wasRunning bool) error {
 	var rollbackErrors []error
 	if newContainerID != "" {
@@ -89,6 +150,10 @@ func recreateContainer(ctx context.Context, manager containerMutationManager, up
 	}
 	old, err := findContainer(containers, args.ContainerID)
 	if err != nil {
+		return "", err
+	}
+	// 更新会停止并重命名原容器，必须在任何变更前按运行时实际名称确认可变更。
+	if err := assertContainerNameMutable(old.Name); err != nil {
 		return "", err
 	}
 

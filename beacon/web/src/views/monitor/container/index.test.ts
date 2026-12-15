@@ -209,10 +209,44 @@ describe('container monitor time density', () => {
         expect(wrapper.findAll('.am-legend-label').map(label => label.text())).toEqual(['current-container', 'current-container'])
     })
 
+    it('toggles each chart series from its legend chip', async () => {
+        queryContainersUsage.mockResolvedValue(manyContainersUsage(['app-a', 'app-b']))
+
+        const wrapper = mountContainerMonitor()
+        await flushPromises()
+
+        const [cpuLegend, memLegend] = wrapper.findAll('.am-chart-card-legend')
+        const cpuFirst = cpuLegend.findAll('.am-legend-item')[0]
+        const memFirst = memLegend.findAll('.am-legend-item')[0]
+
+        expect(cpuFirst.attributes('aria-pressed')).toBe('true')
+        await cpuFirst.trigger('click')
+
+        expect(cpuFirst.attributes('aria-pressed')).toBe('false')
+        expect(chartOptions(wrapper)[0].legend.selected).toMatchObject({ 'app-a': false, 'app-b': true })
+        // CPU 与内存是独立图卡，隐藏 CPU 曲线不得连带隐藏内存曲线。
+        expect(chartOptions(wrapper)[1].legend.selected).toMatchObject({ 'app-a': true, 'app-b': true })
+
+        // 轮询 / 时间密度刷新后保留用户选择。
+        wrapper.findComponent(ElSelectStub).vm.$emit('update:modelValue', 300)
+        await flushPromises()
+        expect(chartOptions(wrapper)[0].legend.selected).toMatchObject({ 'app-a': false, 'app-b': true })
+
+        await cpuFirst.trigger('click')
+        expect(chartOptions(wrapper)[0].legend.selected).toMatchObject({ 'app-a': true, 'app-b': true })
+
+        await memFirst.trigger('click')
+        expect(chartOptions(wrapper)[1].legend.selected).toMatchObject({ 'app-a': false, 'app-b': true })
+        expect(chartOptions(wrapper)[0].legend.selected).toMatchObject({ 'app-a': true, 'app-b': true })
+    })
+
     it('clears old chart state when the latest window has no data', async () => {
         const wrapper = mountContainerMonitor()
         await flushPromises()
         expect(wrapper.findAll('.am-legend-label')).toHaveLength(2)
+
+        await wrapper.find('.am-legend-item').trigger('click')
+        expect(chartOptions(wrapper)[0].legend.selected).toMatchObject({ 'container-a': false })
 
         queryContainersUsage.mockResolvedValueOnce(emptyUsageData())
         clock.unixTime = 3_000
@@ -222,6 +256,7 @@ describe('container monitor time density', () => {
         expect(wrapper.findAll('.am-legend-label')).toHaveLength(0)
         chartOptions(wrapper).forEach((option) => {
             expect(option.legend.data).toEqual([])
+            expect(option.legend.selected).toEqual({})
             expect(option.xAxis).toMatchObject({
                 type: 'time',
                 min: 1_200_000,
@@ -242,7 +277,7 @@ describe('container monitor time density', () => {
 
         const legends = wrapper.findAll('.am-chart-card-legend--scrollable')
         expect(legends).toHaveLength(2)
-        expect(legends.map(legend => legend.attributes('role'))).toEqual(['list', 'list'])
+        expect(legends.map(legend => legend.attributes('role'))).toEqual(['group', 'group'])
         expect(legends.map(legend => legend.findAll('.am-legend-item').length)).toEqual([30, 30])
 
         const items = wrapper.findAll('.am-legend-item')

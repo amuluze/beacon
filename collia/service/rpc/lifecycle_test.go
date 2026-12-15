@@ -12,6 +12,8 @@ import (
 	"net/http/httptest"
 	"os"
 	"path/filepath"
+	"strconv"
+	"strings"
 	"sync/atomic"
 	"testing"
 	"time"
@@ -161,6 +163,36 @@ func TestScheduleRestartLeavesReplyWindow(t *testing.T) {
 	case <-restarted:
 	case <-time.After(2 * time.Second):
 		t.Fatal("restart callback was not invoked")
+	}
+}
+
+// installFakeSystemctl 把假的 systemctl 放到临时 PATH，测试 DefaultRestartFn
+// 的退出码处理；测试从不经过 scheduleRestart，避免测试进程被 os.Exit 终止。
+func installFakeSystemctl(t *testing.T, exitCode int) {
+	t.Helper()
+	dir := t.TempDir()
+	script := "#!/bin/sh\nexit " + strconv.Itoa(exitCode) + "\n"
+	if err := os.WriteFile(filepath.Join(dir, "systemctl"), []byte(script), 0o755); err != nil {
+		t.Fatalf("write fake systemctl: %v", err)
+	}
+	t.Setenv("PATH", dir)
+}
+
+func TestDefaultRestartFnSystemctlFailureReturnsError(t *testing.T) {
+	installFakeSystemctl(t, 1)
+	err := DefaultRestartFn("collia")()
+	if err == nil {
+		t.Fatal("expected error when systemctl exits non-zero")
+	}
+	if !strings.Contains(err.Error(), "exit status 1") {
+		t.Fatalf("error must carry the exit reason, got %v", err)
+	}
+}
+
+func TestDefaultRestartFnSystemctlSuccessReturnsNil(t *testing.T) {
+	installFakeSystemctl(t, 0)
+	if err := DefaultRestartFn("collia")(); err != nil {
+		t.Fatalf("expected nil when systemctl succeeds, got %v", err)
 	}
 }
 

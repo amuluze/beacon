@@ -54,21 +54,21 @@ watch(() => props.createTicket, (ticket) => {
                 ref="tableRef"
                 v-loading="loading"
                 :data="tableData as User[]"
-                :header-cell-style="{ height: '44px', fontSize: '13px', color: 'var(--am-foreground-primary)', background: 'var(--am-surface-secondary)' }"
+                :header-cell-style="{ height: '44px', fontSize: '11px', fontWeight: '500', color: 'var(--am-foreground-secondary)', background: 'var(--am-surface-secondary)' }"
                 height="100%"
                 border
                 @selection-change="handleSelectionChange"
             >
-                <el-table-column type="selection" :selectable="selectable" width="55" />
-                <el-table-column prop="username" label="用户名" min-width="120" align="center" />
-                <el-table-column prop="role" label="角色" min-width="160" align="center">
+                <el-table-column type="selection" :selectable="selectable" width="50" />
+                <el-table-column prop="username" label="用户名" width="160" align="center" class-name="am-cell-strong" />
+                <el-table-column prop="role" label="角色" width="260" align="center">
                     <template #default="scope">
                         <el-tag v-for="(item, index) in scope.row.roles" :key="index">
                             {{ item.name }}
                         </el-tag>
                     </template>
                 </el-table-column>
-                <el-table-column prop="status" label="状态" min-width="100" align="center" sortable>
+                <el-table-column prop="status" label="状态" width="120" align="center" sortable>
                     <template #default="scope">
                         <el-tag v-if="scope.row.status === 1" type="success">
                             正常
@@ -78,8 +78,8 @@ watch(() => props.createTicket, (ticket) => {
                         </el-tag>
                     </template>
                 </el-table-column>
-                <el-table-column prop="created_at" label="创建时间" min-width="160" align="center" sortable />
-                <el-table-column label="操作" width="200" fixed="right" align="center">
+                <el-table-column prop="created_at" label="创建时间" width="200" align="center" sortable />
+                <el-table-column label="操作" width="220" fixed="right" align="center">
                     <template #default="scope">
                         <el-button type="primary" size="small" text :disabled="enableEdit(scope.row as any)" @click="editUser({ title: 'account.editAccount', entity: scope.row as any, update: search })">
                             <svg-icon icon-class="edit" />
@@ -108,4 +108,8 @@ watch(() => props.createTicket, (ticket) => {
 </template>
 
 <style scoped lang="scss">
+:deep(.am-cell-strong .cell) {
+  color: var(--am-foreground-primary);
+  font-weight: 500;
+}
 </style>

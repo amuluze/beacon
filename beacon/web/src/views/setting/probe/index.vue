@@ -185,11 +185,11 @@ function openUpgrade(row: AgentInfo) {
             <el-table
                 v-loading="loading"
                 :data="filteredAgents"
-                :header-cell-style="{ height: '44px', fontSize: '13px', color: 'var(--am-foreground-primary)', background: 'var(--am-surface-secondary)' }"
+                :header-cell-style="{ height: '44px', fontSize: '11px', fontWeight: '500', color: 'var(--am-foreground-secondary)', background: 'var(--am-surface-secondary)' }"
                 height="100%"
                 border
             >
-                <el-table-column prop="hostname" :label="$t('probe.columnName')" min-width="240">
+                <el-table-column prop="hostname" :label="$t('probe.columnName')" width="380">
                     <template #default="scope">
                         <div class="am-probe__name">
                             {{ scope.row.hostname || scope.row.agent_id }}
@@ -199,7 +199,7 @@ function openUpgrade(row: AgentInfo) {
                         </div>
                     </template>
                 </el-table-column>
-                <el-table-column prop="status" :label="$t('probe.columnStatus')" width="120">
+                <el-table-column prop="status" :label="$t('probe.columnStatus')" width="160">
                     <template #default="scope">
                         <el-tag v-if="scope.row.status === 'online'" type="success">
                             {{ $t('probe.online') }}
@@ -209,7 +209,7 @@ function openUpgrade(row: AgentInfo) {
                         </el-tag>
                     </template>
                 </el-table-column>
-                <el-table-column prop="version" :label="$t('probe.columnVersion')" width="220">
+                <el-table-column prop="version" :label="$t('probe.columnVersion')" width="260">
                     <template #default="scope">
                         <div class="am-probe__version-cell">
                             <span class="am-probe__version">{{ scope.row.version || '-' }}</span>
@@ -222,7 +222,7 @@ function openUpgrade(row: AgentInfo) {
                         </div>
                     </template>
                 </el-table-column>
-                <el-table-column :label="$t('probe.columnAction')" width="160" fixed="right">
+                <el-table-column :label="$t('probe.columnAction')" min-width="160" fixed="right">
                     <template #default="scope">
                         <el-button
                             v-if="isAdmin"
@@ -275,8 +275,8 @@ function openUpgrade(row: AgentInfo) {
   }
 
   &__summary {
-    color: var(--am-foreground-secondary);
-    font-size: var(--am-font-xs);
+    color: var(--am-foreground-muted);
+    font-size: var(--am-font-sm);
   }
 }
 
@@ -323,5 +323,35 @@ function openUpgrade(row: AgentInfo) {
 .am-probe__placeholder {
   color: var(--am-foreground-muted);
   font-size: var(--am-font-xs);
+}
+
+:deep(.el-table td.el-table__cell) {
+  padding: 12px 0;
+}
+
+.am-probe-toolbar :deep(.el-radio-group) {
+  display: inline-flex;
+  gap: var(--am-spacing-xs);
+  padding: var(--am-spacing-xs);
+  background: var(--am-surface-secondary);
+  border: 1px solid var(--am-border-subtle);
+  border-radius: var(--am-radius-md);
+}
+
+.am-probe-toolbar :deep(.el-radio-button__inner) {
+  padding: 5px 12px;
+  background: transparent;
+  border: 0;
+  border-radius: var(--am-radius-sm);
+  box-shadow: none;
+  font-size: var(--am-font-xs);
+  line-height: 1.4;
+}
+
+.am-probe-toolbar :deep(.el-radio-button__original-radio:checked + .el-radio-button__inner) {
+  color: var(--am-foreground-on-accent);
+  background: var(--am-accent-primary);
+  box-shadow: none;
+  font-weight: 600;
 }
 </style>

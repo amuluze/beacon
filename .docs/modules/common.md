@@ -28,8 +28,8 @@
 
 - 模块路径：`common`
 - Go 版本：`1.25.0`
-- Go 源码文件：16（顶级 common module 非测试 `.go`，不含 common/docker、common/logger、common/timex 子模块）
-- Go 测试文件：9
+- Go 源码文件：18（顶级 common module 非测试 `.go`，不含 common/docker、common/logger、common/timex 子模块）
+- Go 测试文件：11
 - 包名：`database`、`rpc`、`schema`、`tunnel`
 - 推断角色：跨 Server/Agent 复用的 Go module 顶级包，承载数据库选项、RPC schema 与 Unix Socket tunnel 协议
 
