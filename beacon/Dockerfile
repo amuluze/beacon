@@ -10,7 +10,9 @@ ENV NPM_CONFIG_REGISTRY=${NPM_REGISTRY}
 WORKDIR /src/beacon/web
 RUN corepack enable && corepack prepare pnpm@11.9.0 --activate
 COPY beacon/web/package.json beacon/web/pnpm-lock.yaml beacon/web/pnpm-workspace.yaml ./
-RUN pnpm install --frozen-lockfile
+# pnpm 11 不读取 NPM_CONFIG_REGISTRY 环境变量，显式写入配置源，确保 NPM_REGISTRY 构建参数生效。
+RUN pnpm config set registry "${NPM_REGISTRY}" \
+ && pnpm install --frozen-lockfile
 COPY beacon/web/ ./
 RUN pnpm run build
 
