@@ -4,7 +4,7 @@
 
 `beacon` 的主要角色是：HTTP/API service module: Web/API 接入、路由注册、请求校验和服务协调。
 
-- 相关源码包：`beacon/cmd/beacon`, `beacon/pkg/auth`, `beacon/pkg/auth/jwtauth`, `beacon/pkg/contextx`, `beacon/pkg/errors`, `beacon/pkg/fiberx`, `beacon/service/system/api`。
+- 相关源码包：`beacon/cmd/beacon`, `beacon/pkg/auth`, `beacon/pkg/auth/jwtauth`, `beacon/pkg/contextx`, `beacon/pkg/edition`, `beacon/pkg/errors`, `beacon/pkg/fiberx`, `beacon/service/system/api`。
 
 ## 职责边界
 
@@ -20,7 +20,7 @@
 - Go 版本：`1.26.11`
 - Go 源码文件：169（非测试 `.go`，不含 `web/`）
 - Go 测试文件：86
-- 包名：`account`, `agent`, `alarm`, `api`, `audit`, `auth`, `authcookie`, `client`, `container`, `contextx`, `dingtalk`, `errors`, `feishu`, `fiberx`, `hash`, `health`, `host`, `jwtauth`, `mail`, `main`, `middleware`, `model`, `report`, `repository`, `rpc`, `schema`, `secret`, `service`, `task`, `terminal`, `testutil`, `title`, `utils`, `uuid`, `validatex`, `wecom`, `web`
+- 包名：`account`, `agent`, `alarm`, `api`, `audit`, `auth`, `authcookie`, `client`, `container`, `contextx`, `dingtalk`, `edition`, `errors`, `feishu`, `fiberx`, `hash`, `health`, `host`, `jwtauth`, `mail`, `main`, `middleware`, `model`, `report`, `repository`, `rpc`, `schema`, `secret`, `service`, `task`, `terminal`, `testutil`, `title`, `utils`, `uuid`, `validatex`, `wecom`, `web`
 - 推断角色：HTTP/API service module: Web/API 接入、路由注册、请求校验和服务协调
 
 ## 接口与符号信号
@@ -43,6 +43,7 @@
 - `interface IContainerService (beacon/service/container/service/container.go)`
 - `interface IDingTalkRepository (beacon/service/dingtalk/repository/dingtalk.go)`
 - `interface IDingTalkService (beacon/service/dingtalk/service/dingtalk.go)`
+- `interface Policy (beacon/pkg/edition/edition.go)`
 - `interface IFeishuRepository (beacon/service/feishu/repository/feishu.go)`
 - `interface IFeishuService (beacon/service/feishu/service/feishu.go)`
 - `interface IHostRepo (beacon/service/host/repository/host.go)`
@@ -185,7 +186,7 @@
 - Collia 自动更新的 `failedAt` 冷却表在每次 Agent 注册（`Schedule`）时清理超过 24 小时的过期条目，避免长期离线 Agent 的 entry 在内存 map 中永久累积。
 - 镜像删除先通过反向 tunnel 调用目标 Agent；Agent 返回成功后，Server 按 Agent ID 与镜像 ID 失效 `m_image` 缓存，使同一请求后的镜像列表刷新立即反映删除结果。RPC 失败时保留缓存。
 - 容器删除直接调用 Docker Engine 删除运行时容器：Agent 不维护本地容器记录（IC007），运行时删除失败返回错误，删除成功后容器从下一次上报批次消失；创建重名由 Agent 侧 errdefs 冲突判定归一为 `container <name> already exists`。
-- 受保护容器名单（`beacon`）在 Server 侧强制执行：`assertNotProtected` 对命中名单的 start/stop/restart/remove 目标返回 `ErrProtectedContainer` 拒绝执行（`beacon/service/container/service/container.go`）；该哨兵定义在 `beacon/pkg/errors`，由 `errors.FromError` 映射为 403 Forbidden，不会被当成内部故障返回 500。
+- 受保护容器名单（`beacon`）在 Server 侧强制执行：`assertNotProtected` 对命中名单的 start/stop/restart/update/remove 目标返回 `ErrProtectedContainer` 拒绝执行（`beacon/service/container/service/container.go`）；该哨兵定义在 `beacon/pkg/errors`，由 `errors.FromError` 映射为 403 Forbidden，不会被当成内部故障返回 500。
 - 请求参数校验失败（`validatex.ValidateStruct` 返回的 validator 错误）统一由 `errors.FromError` 映射为 400 Bad Request，`err` 字段携带首条字段错误详情，不再落入 500 兜底分支。
 - 审计写入入口是 `JWTAuth.RecordAudit(ctx, username, operate, object)`，落库 Username、AgentID、Operate 与 Object 四个字段，写入失败以错误返回并由调用方记录日志，不静默丢失审计行（`beacon/pkg/auth/jwtauth/auth.go`）；容器操作等 handler 会显式注入目标 Agent 标识与操作对象，Collia 升级任务与告警任务以 `system` 用户直接写入带 Agent 标识的系统审计，告警审计以告警粒度键（如 `cpu:agent-a`）写入 Object。
 - `interface IMailRepository (beacon/service/mail/repository/mail.go)`

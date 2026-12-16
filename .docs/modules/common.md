@@ -5,12 +5,13 @@
 `common` 是 `beacon` Server 与 `collia` Agent **共用的 Go module 顶层包**（与 `common/docker`、`common/logger`、`common/timex` 是不同的独立 Go module，但代码路径都在 `common/` 目录下），承载以下跨模块契约：
 
 - 数据库选项与查询选项：`database/options.go`、`database/queryoption.go`，提供 GORM 初始化、连接池配置、按列过滤的 `QueryOption` 链。
-- RPC schema 与反向 tunnel 协议：`rpc/schema/` 定义 Server-Agent 通信的消息结构（含 `freshness.go` 用于新鲜度判断），`rpc/tunnel/` 定义反向 gRPC tunnel 协议（`ReverseTunnelServer` 接口、`ServerTunnel` 实现、`AgentLifecycle` 钩子），承载方式仅为 Unix Socket（单机部署，`listenControl` 拒绝非 `unix://` 目标）。
+- RPC schema 与反向 tunnel 协议：`rpc/schema/` 定义 Server-Agent 通信的消息结构（含 `freshness.go` 用于新鲜度判断），`rpc/tunnel/` 定义反向 gRPC tunnel 协议（`ReverseTunnelServer` 接口、`ServerTunnel` 实现、`AgentLifecycle` 钩子），监听支持 Unix Socket 与 TCP（Community 单机部署仅使用 Unix Socket）。
+- TLS 配置：`transport/tlsconfig/` 提供 `ClientConfig`、`ServerConfig`、`CreateCertPackage`，覆盖 tunnel 双向认证与证书打包。
 - 数据库驱动列表：间接依赖 `glebarez/sqlite`、`gorm.io/driver/{mysql,postgres,clickhouse}`，由上层按需选择。
 
 注意：`common`（顶级 Go module）与 `common/docker`、`common/logger`、`common/timex` **是平级的不同 Go module**，后者分别在独立的 `github.com/amuluze/docker`、`github.com/amuluze/amutool/logger`、`github.com/amuluze/amutool/timex` 中维护。当前仓库通过 `go.work` 的 `use` 指令把它们放在同一工作区。
 
-相关源码包：`common/database`、`common/rpc`、`common/rpc/schema`、`common/rpc/tunnel`。
+相关源码包：`common/database`、`common/rpc`、`common/rpc/schema`、`common/rpc/tunnel`、`common/transport/tlsconfig`。
 
 ## 职责边界
 
@@ -18,6 +19,7 @@
 |------|------|----------|
 | 数据库选项与查询抽象 | GORM 初始化、连接池、QueryOption 链 | yes |
 | RPC schema 与 tunnel 协议 | Server-Agent 消息结构、反向 gRPC tunnel | yes |
+| TLS 配置与证书打包 | tunnel 双向认证所需 | yes |
 | 数据库驱动选型 | 提供多种驱动间接依赖，由上层选用 | yes |
 | 业务逻辑 | 不实现任何业务规则 | no |
 | UI / HTTP 入口 | 不暴露任何用户接口 | no |
@@ -30,8 +32,8 @@
 - Go 版本：`1.26.11`
 - Go 源码文件：18（顶级 common module 非测试 `.go`，不含 common/docker、common/logger、common/timex 子模块）
 - Go 测试文件：11
-- 包名：`database`、`rpc`、`schema`、`tunnel`
-- 推断角色：跨 Server/Agent 复用的 Go module 顶级包，承载数据库选项、RPC schema 与 Unix Socket tunnel 协议
+- 包名：`database`、`rpc`、`schema`、`tlsconfig`、`tunnel`
+- 推断角色：跨 Server/Agent 复用的 Go module 顶级包，承载数据库选项、RPC schema、tunnel 协议与 TLS 配置
 
 ## 接口与符号信号
 
@@ -43,6 +45,8 @@
 - `interface ReverseTunnelServer (common/rpc/tunnel/tunnel_grpc.pb.go)`
 - `interface UnsafeReverseTunnelServer (common/rpc/tunnel/tunnel_grpc.pb.go)`
 - `type Handler (common/rpc/tunnel/agent.go)`
+- `func ClientConfig (common/transport/tlsconfig/tlsconfig.go)`
+- `func ServerConfig (common/transport/tlsconfig/tlsconfig.go)`
 - `func NewServerTunnel (common/rpc/tunnel/server.go)`
 - `func RegisterReverseTunnelServer (common/rpc/tunnel/tunnel_grpc.pb.go)`
 - `func WithAgentLifecycle (common/rpc/tunnel/server.go)`
