@@ -64,7 +64,7 @@ task beacon:arm64 APK_REPOSITORY=<trusted-alpine-mirror>
 | 配置文件 | 语义 |
 |----------|------|
 | `beacon/configs/config.dev.toml` | 开发环境配置，包含本地监听、数据库、Agent 安装与更新参数；`AgentUpdate.Enable=false` 避免本地连接触发自更新；`[CORS] Enable=true` 显式开启跨域（`AllowOrigins` 留空回退本地开发域白名单）；控制通道在 `data/control.sock`（Unix Socket）上监听 |
-| `beacon/configs/config.toml` | 生产运行配置；`AgentUpdate` 默认启用，并配置升级超时、全局并发和失败冷却；默认不挂载 CORS（控制台与 API 同源部署），跨域访问可经环境变量 `BEACON_CORS_ENABLE` / `BEACON_CORS_ALLOW_ORIGINS`（逗号分隔白名单）或显式 `[CORS] Enable=true` 启用；其余可经环境变量覆盖的运行键：`BEACON_UPDATE_ENABLE` / `BEACON_UPDATE_URL` / `BEACON_UPDATE_CHECK_INTERVAL`（Server 自身更新检查）、`BEACON_CONTROL_SOCKET`（控制通道监听路径，Unix Socket 唯一承载）、`BEACON_AGENT_INSTALL_CONTROL_SOCKET`（下发 Agent 的宿主 Socket 路径）、`BEACON_DB_NAME`（数据库名） |
+| `beacon/configs/config.toml` | 生产运行配置；`AgentUpdate` 默认启用，并配置升级超时、全局并发和失败冷却；默认不挂载 CORS（控制台与 API 同源部署），跨域访问可经环境变量 `BEACON_CORS_ENABLE` / `BEACON_CORS_ALLOW_ORIGINS`（逗号分隔白名单）或显式 `[CORS] Enable=true` 启用；其余可经环境变量覆盖的运行键：`BEACON_UPDATE_ENABLE` / `BEACON_UPDATE_URL` / `BEACON_UPDATE_CHECK_INTERVAL`（Server 自身更新检查）、`BEACON_CONTROL_SOCKET`（控制通道监听路径；Community 构建强制 Unix Socket，共享 TCP/TLS 环境键由策略拒绝）、`BEACON_AGENT_INSTALL_CONTROL_SOCKET`（下发 Agent 的宿主 Socket 路径）、`BEACON_DB_NAME`（数据库名） |
 | `beacon/configs/model.conf` | Casbin RBAC 策略模型：定义请求方法与路径的匹配规则及内置角色（`admin`）的资源授权范围；Server 启动时按此模型初始化策略，Supervisor 以 `-m` 参数注入 |
 | `beacon/nginx/nginx.conf` | 容器内 Nginx 主配置：加载 `mime.types` 与 `conf.d/*.conf` 站点片段，保留上游 `X-Forwarded-Proto`，设置访问日志与代理超时 |
 | `beacon/nginx/conf.d/beacon.conf` | Web 入口站点配置：监听 80，`/` 与 `/ws/` 反代到 `127.0.0.1:8000`；`/ws/` 段透传 `Upgrade`/`Connection` 以支持 WebSocket 升级 |
@@ -74,7 +74,7 @@ task beacon:arm64 APK_REPOSITORY=<trusted-alpine-mirror>
 | `beacon/supervisor/nginx.conf` | Supervisor 托管的 Nginx 进程定义：`/usr/sbin/nginx -c /etc/nginx/nginx.conf` |
 | `beacon/scripts/docker-entrypoint.sh` | 镜像入口脚本：默认 `supervisord` 启动路径先校验关键密钥（弱值、长度、十六进制），通过后 `exec` CMD；显式覆盖为其他命令时直接执行，便于调试 |
 | `beacon/web/tsconfig.json` | TypeScript 编译配置，用于类型检查或前端构建；检测到键/段：`@/*`, `allowImportingTsExtensions`, `baseUrl`, `compilerOptions`, `jsx`, `lib`, `module`, `moduleResolution` |
-| `collia/config.yml` | Agent 运行时配置；键与段：`control.server`（必须为 `unix://` 的本机 Socket 路径）、`control.agent_id`、`control.join_token`、`log.output`/`log.level`/`log.rotation`/`log.max_age`、`task.interval`（采集间隔秒）、`task.disk.devices`/`task.ethernet.names`（采集范围）、`task.report.url`/`task.report.token`/`task.report.agent_id`（周期上报地址与共享 Token）、`db.dbtype`/`db.host`/`db.port`/`db.user`/`db.password`/`db.dbname`/`db.sslmode`（兼容段：旧版 Collia 本地库开关，当前版本解析后忽略）、`variables.image_tag`/`variables.host_prefix`/`variables.container_prefix` |
+| `collia/config.yml` | Agent 运行时配置；键与段：`control.server`（Server 地址；Community 安装器在单机部署下下发 `unix://<宿主路径>` 并关闭 TLS）、`control.agent_id`、`control.join_token`、`control.tls.enable`/`control.tls.cert_dir`/`control.tls.server_name`（共享传输原语支持双向 TLS；Community 安装配置 `tls.enable=false`）、`log.output`/`log.level`/`log.rotation`/`log.max_age`、`task.interval`（采集间隔秒）、`task.disk.devices`/`task.ethernet.names`（采集范围）、`task.report.url`/`task.report.token`/`task.report.agent_id`（周期上报地址与共享 Token）、`db.dbtype`/`db.host`/`db.port`/`db.user`/`db.password`/`db.dbname`/`db.sslmode`（兼容段：旧版 Collia 本地库开关，当前版本解析后忽略）、`variables.image_tag`/`variables.host_prefix`/`variables.container_prefix` |
 
 - 本节只列运行/构建配置文件；源码中的 Args/Reply/schema 类型不作为运行时配置项输出。
 - 表中路径为仓库内路径；容器内对应位置为 `/app/configs`、`/etc/nginx`、`/etc/supervisor`、`/usr/local/bin/beacon-entrypoint` 与 `/app/downloads/collia/<arch>`。
@@ -121,12 +121,12 @@ docker exec -it beacon ./beacon reset-admin -c /app/configs/config.toml
 
 ## 单机部署：Unix Socket 控制通道
 
-Beacon 仅支持单机部署：Beacon 与 Collia 同机运行，控制通道走共享数据目录内的 Unix Socket，不发布任何控制端口。
+Community 构建仅支持单机部署：Beacon 与 Collia 同机运行，控制通道走共享数据目录内的 Unix Socket，不发布任何控制端口。
 
 - 成对声明：`BEACON_CONTROL_SOCKET`（容器/进程内监听路径，`[Control] UnixSocket`）与 `BEACON_AGENT_INSTALL_CONTROL_SOCKET`（下发给 Agent 的宿主可见路径，`[AgentInstall] ControlSocket`）必须指向同一个 socket。`Control.Enable` 而缺 `UnixSocket`、`AgentInstall.Enable` 而缺 `ControlSocket`，或两者只配其一，Server 启动即拒绝（`beacon/service/transport_security.go`）。
 - Socket 监听目录权限为 0700、Socket 文件 0600（`common/rpc/tunnel/server.go`）；仅本机 root 可连接。
 - JoinToken 校验保留：Agent 注册仍需携带令牌（IU009）。
-- Server 下发的 Agent 安装 config 使用 `control.server: unix://<宿主路径>`；Agent 侧对非 `unix://` 控制目标拒绝启动（`collia/service/transport_security.go`）。
+- Server 下发的 Agent 安装 config 使用 `control.server: unix://<宿主路径>` 且 `tls.enable=false`；共享传输原语在 `collia/service/transport_security.go` 中对 `unix://` 豁免 mTLS、对 TCP 目标要求 mTLS，Community 构建的服务端策略拒绝 TCP/TLS，因此部署形态固定为单机 Unix Socket。
 - 从历史 TCP 版本（17000 + mTLS）升级时：更新服务端配置为上述成对声明，并**重新安装该机 Agent（或手工把 `/etc/collia/config.yml` 的 `control.server` 改为 `unix://…` 后重启 Agent 服务）**，否则旧 Agent 仍指向已停止监听的 17000 而离线。
 - 安全边界：UDS 依赖文件系统权限（仅 root 可连接）与 JoinToken；只适用于同机部署。
 - HTTP 上报回落：回落请求按系统信任库校验 Web 证书；自签 Web 部署如需保留回落能力，需把 Web CA 导入宿主信任库（或改用受信 CA 签发的 Web 证书）。主通道为 UDS 数据流，回落仅在其不可用时使用。
