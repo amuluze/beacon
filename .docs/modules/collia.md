@@ -34,7 +34,7 @@
 ## 模块事实
 
 - 模块路径：`collia`
-- Go 版本：`1.25.0`
+- Go 版本：`1.26.11`
 - Go 源码文件：28
 - Go 测试文件：19
 - 包名：`main`, `psutil`, `report`, `rpc`, `service`, `task`, `utils`

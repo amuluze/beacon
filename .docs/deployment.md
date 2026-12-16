@@ -2,7 +2,7 @@
 
 ## 环境要求
 
-- Go 运行环境需满足各模块 `go.mod` 声明的版本（Go 1.25）。
+- Go 运行环境需满足各模块 `go.mod` 声明的版本。
 - 控制台前端需安装 Node.js 与 pnpm 11.9 后运行对应 package scripts。
 - Docker 用于构建与运行镜像；生产环境需要可信 HTTPS 对外地址。
 - 运行前需要确认配置文件中的监听、数据库、Agent、凭据和路径语义。
@@ -55,6 +55,7 @@ task beacon:arm64 APK_REPOSITORY=<trusted-alpine-mirror>
 
 - amd64：`registry.cn-hangzhou.aliyuncs.com/amuluze/beacon:<tag>` 与 `docker.io/amuluze/beacon:<tag>`
 - arm64：`registry.cn-hangzhou.aliyuncs.com/amuluze/beacon-arm:<tag>` 与 `docker.io/amuluze/beacon-arm:<tag>`
+- Community 构建使用独立 tag `community-vX.Y.Z`（arm64 为 `amuluze/beacon-arm:community-vX.Y.Z`）；在线安装器设置 `BEACON_EDITION=community` 时默认拉取该 tag。
 
 执行 `task beacon:build` 完成两个镜像仓库的推送；Docker Hub 侧的 `amuluze/beacon` 与 `amuluze/beacon-arm` 仓库需预先创建，脚本不会自动建仓。
 

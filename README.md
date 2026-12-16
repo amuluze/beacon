@@ -98,12 +98,12 @@ Beacon 将三条路径明确分离（单机部署，控制与上报通道均为�
 ### 在线安装（推荐）
 
 ```bash
-bash -c "$(curl -fsSL https://beacon.amuluze.com/release/latest/manager.sh)" -- install BEACON_PUBLIC_BASE_URL=https://beacon.example.com
+bash -c "$(curl -fsSL https://beacon.amuluze.com/release/latest/manager.sh)" -- install BEACON_EDITION=community BEACON_PUBLIC_BASE_URL=https://beacon.example.com
 ```
 
 生产模式只接受 HTTPS。请先准备将该 HTTPS 地址转发到 Beacon Web 端口的可信反向代理；安装脚本会引导配置 Web 端口与控制 Socket 路径，并生成认证、数据加密和首次管理员凭据。`BEACON_DATA_ENCRYPTION_KEY` 会保存在权限为 `0600` 的 `.env` 中且必须永久保留。
 
-安装器默认且仅支持**单机模式**（Agent 控制通道经 Unix Socket，不发布 17000 端口）。
+安装器默认且仅支持**单机模式**（Agent 控制通道经 Unix Socket，不发布 17000 端口）。`BEACON_EDITION=community` 同时选择 Community 构建镜像（`community-<version>` 独立 tag）并写入 `.env`；在线安装推荐显式指定。
 
 镜像同时发布在阿里云仓库与 Docker Hub（amd64：`registry.cn-hangzhou.aliyuncs.com/amuluze/beacon`、`docker.io/amuluze/beacon`；arm64 为独立镜像名 `amuluze/beacon-arm`）；安装器默认从阿里云拉取，主源不可达时自动回退 Docker Hub。
 
@@ -119,13 +119,13 @@ sh beacon-offline-<version>-amd64/manager.sh install \
   BEACON_PUBLIC_BASE_URL=https://beacon.example.com
 ```
 
-安装器先校验包内 SHA-256 清单，再加载镜像并生成与在线安装同契约的 `.env`。
+安装器先校验包内 SHA-256 清单，再加载镜像并生成与在线安装同契约的 `.env`。离线包装载的镜像以包内 `IMAGE_REF` 为准；本仓源码默认构建 Community，需要 Community 镜像时也可按「从源码启动」构建或改用在线安装的 `BEACON_EDITION=community`。
 
 ### 从源码启动
 
 环境要求：
 
-- Go 1.25（本地开发后端时需要）。
+- Go 1.26（本地开发后端时需要）。
 - Node.js、pnpm 与 [Task](https://taskfile.dev/)（构建 Web 资源时需要）。
 - Docker >= 20.10.9（构建镜像时需要）。
 
@@ -178,7 +178,7 @@ curl -fsSL 'https://<beacon-host>/api/v1/host/install?node=1' | sudo bash -s -- 
 | 层级 | 技术 |
 |---|---|
 | Web 前端 | Vue 3、TypeScript、Vite、Element Plus、Pinia、ECharts |
-| Server | Go 1.25、Fiber、GORM、WebSocket |
+| Server | Go 1.26、Fiber、GORM、WebSocket |
 | Agent | Go、gopsutil、Docker Engine API |
 | 控制通道 | Agent 主动连接的本机 Unix Socket 反向 gRPC tunnel |
 | 监控通道 | 控制连接数据流批次上报（HTTP 兼容回落）与 Server 本地持久化 |

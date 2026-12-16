@@ -27,7 +27,7 @@
 ## 模块事实
 
 - 模块路径：`common`
-- Go 版本：`1.25.0`
+- Go 版本：`1.26.11`
 - Go 源码文件：18（顶级 common module 非测试 `.go`，不含 common/docker、common/logger、common/timex 子模块）
 - Go 测试文件：11
 - 包名：`database`、`rpc`、`schema`、`tunnel`

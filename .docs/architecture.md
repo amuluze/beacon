@@ -29,7 +29,7 @@ Agent 列表中的 `online/offline` 只描述第 3 条控制链路：Server 启�
 
 | 层级 | 技术与版本 |
 |------|-----------|
-| 后端语言 | Go workspace 1.25（`common/timex` 的 go.mod 声明 1.21.4，其余工作区模块声明 1.25） |
+| 后端语言 | Go 1.26（各模块 `go.mod` 声明） |
 | Web 框架 | gofiber/fiber/v2 v2.52.5 |
 | WebSocket | gofiber/contrib/websocket v1.3.2 |
 | ORM | gorm.io/gorm v1.25.12 + glebarez/sqlite v1.11.0 |

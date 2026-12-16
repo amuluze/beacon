@@ -4,9 +4,9 @@
 
 | Path | Unit | Runtime |
 |------|------|---------|
-| `beacon` | `beacon` | Go `1.25.0` |
-| `collia` | `collia` | Go `1.25.0` |
-| `common` | `common` | Go `1.25.0` |
+| `beacon` | `beacon` | Go `1.26.11` |
+| `collia` | `collia` | Go `1.26.11` |
+| `common` | `common` | Go `1.26.11` |
 | `common/docker` | `github.com/amuluze/docker` | Go `1.25.0` |
 | `common/logger` | `github.com/amuluze/amutool/logger` | Go `1.25.0` |
 | `common/timex` | `github.com/amuluze/amutool/timex` | Go `1.21.4` |

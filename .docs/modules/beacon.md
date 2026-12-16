@@ -17,7 +17,7 @@
 ## 模块事实
 
 - 模块路径：`beacon`
-- Go 版本：`1.25.0`
+- Go 版本：`1.26.11`
 - Go 源码文件：169（非测试 `.go`，不含 `web/`）
 - Go 测试文件：86
 - 包名：`account`, `agent`, `alarm`, `api`, `audit`, `auth`, `authcookie`, `client`, `container`, `contextx`, `dingtalk`, `errors`, `feishu`, `fiberx`, `hash`, `health`, `host`, `jwtauth`, `mail`, `main`, `middleware`, `model`, `report`, `repository`, `rpc`, `schema`, `secret`, `service`, `task`, `terminal`, `testutil`, `title`, `utils`, `uuid`, `validatex`, `wecom`, `web`

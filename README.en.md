@@ -99,12 +99,12 @@ See [`.docs/modules/beacon.md`](./.docs/modules/beacon.md) for the current Serve
 ### Online installer (recommended)
 
 ```bash
-bash -c "$(curl -fsSL https://beacon.amuluze.com/release/latest/manager.sh)" -- install BEACON_PUBLIC_BASE_URL=https://beacon.example.com
+bash -c "$(curl -fsSL https://beacon.amuluze.com/release/latest/manager.sh)" -- install BEACON_EDITION=community BEACON_PUBLIC_BASE_URL=https://beacon.example.com
 ```
 
 Production mode accepts HTTPS only. First provide a trusted reverse proxy that forwards this HTTPS origin to Beacon's Web port. The installer then configures the Web port and control Socket path, and generates authentication, data-encryption, and bootstrap-administrator credentials. `BEACON_DATA_ENCRYPTION_KEY` is stored in the mode-`0600` `.env` file and must be retained permanently.
 
-The installer supports **single-node mode only** (the Agent control channel uses a Unix Socket and does not publish port 17000).
+The installer supports **single-node mode only** (the Agent control channel uses a Unix Socket and does not publish port 17000). `BEACON_EDITION=community` selects the Community build image (`community-<version>` tag) and persists that choice in `.env`; the online install command above sets it explicitly.
 
 Images are published to both the Aliyun registry and Docker Hub (amd64: `registry.cn-hangzhou.aliyuncs.com/amuluze/beacon`, `docker.io/amuluze/beacon`; arm64 ships under the separate name `amuluze/beacon-arm`). The installer pulls from Aliyun by default and automatically falls back to Docker Hub when the primary source is unreachable.
 
@@ -120,13 +120,13 @@ sh beacon-offline-<version>-amd64/manager.sh install \
   BEACON_PUBLIC_BASE_URL=https://beacon.example.com
 ```
 
-The installer verifies the bundled SHA-256 manifest first, then loads the image and generates a `.env` under the same contract as online installation.
+The installer verifies the bundled SHA-256 manifest first, then loads the image and generates a `.env` under the same contract as online installation. Offline packages install the image recorded in `IMAGE_REF`; the repository's default source build is Community, and the online `BEACON_EDITION=community` install selects the Community image tag.
 
 ### Run from source
 
 Prerequisites:
 
-- Go 1.25 for local backend development.
+- Go 1.26 for local backend development.
 - Node.js, pnpm, and [Task](https://taskfile.dev/) to build Web assets.
 - Docker >= 20.10.9 to build the image.
 
@@ -183,7 +183,7 @@ The payload contains only `install_id`, `image`, `version`, `public_base_url`, `
 | Layer | Technology |
 |---|---|
 | Web frontend | Vue 3, TypeScript, Vite, Element Plus, Pinia, ECharts |
-| Server | Go 1.25, Fiber, GORM, WebSocket |
+| Server | Go 1.26, Fiber, GORM, WebSocket |
 | Agent | Go, gopsutil, Docker Engine API |
 | Control channel | Agent-initiated reverse gRPC tunnel over the local Unix Socket |
 | Monitoring channel | Batch reporting over the control-connection data stream (with HTTP compatibility fallback) and Server-side persistence |
