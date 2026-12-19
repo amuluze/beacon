@@ -58,8 +58,9 @@ vi.mock('vue-i18n', () => ({
 
 const stubs = {
     'el-button': {
+        props: ['disabled', 'loading'],
         emits: ['click'],
-        template: '<button type="button" @click="$emit(\'click\')"><slot /></button>',
+        template: '<button type="button" :disabled="disabled || loading" @click="$emit(\'click\')"><slot /></button>',
     },
     'el-input': {
         props: ['modelValue'],
@@ -207,5 +208,27 @@ describe('alarm settings DingTalk credential display', () => {
         await flushPromises()
 
         expect(mocks.updateWeCom).not.toHaveBeenCalled()
+    })
+
+    it('disables the mail test button and ignores duplicate clicks while testing', async () => {
+        const wrapper = mountAlarmSettings()
+        await flushPromises()
+
+        const { promise, resolve: resolveTest } = Promise.withResolvers<unknown>()
+        mocks.testMail.mockReturnValue(promise)
+
+        const testButton = wrapper.get('[data-testid="mail-test"]')
+        await testButton.trigger('click')
+        await flushPromises()
+
+        expect(testButton.attributes('disabled')).toBeDefined()
+        expect(mocks.testMail).toHaveBeenCalledWith({ receiver: 'team@example.com' })
+
+        await testButton.trigger('click')
+        expect(mocks.testMail).toHaveBeenCalledTimes(1)
+
+        resolveTest({})
+        await flushPromises()
+        expect(testButton.attributes('disabled')).toBeUndefined()
     })
 })

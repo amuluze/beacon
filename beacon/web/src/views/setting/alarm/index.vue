@@ -125,6 +125,8 @@ const feishuForm = reactive<FeishuUpdateArgs>({
   clear_secret: false,
 })
 const feishuSaving = shallowRef(false)
+// 邮件测试可能触发真实 SMTP 投递，请求期间禁止重复提交。
+const mailTesting = shallowRef(false)
 const feishuTestedAt = shallowRef('')
 const feishuTesting = shallowRef(false)
 
@@ -364,6 +366,8 @@ watch(() => emailSetting.receiver, (receiver) => {
   lastSavedReceiver = receiver
 })
 async function mailTest() {
+  if (mailTesting.value)
+    return
   const receiver = testReceiver.value.trim()
   if (!receiver) {
     warning(t('setting.mailReceiverRequired'))
@@ -372,6 +376,7 @@ async function mailTest() {
   const Params: MailTestArgs = {
     receiver,
   }
+  mailTesting.value = true
   try {
     await testMail(Params)
     mailTestedAt.value = now()
@@ -379,6 +384,9 @@ async function mailTest() {
   }
   catch {
     // 请求拦截器负责展示错误，失败时不显示成功提示。
+  }
+  finally {
+    mailTesting.value = false
   }
 }
 
@@ -436,7 +444,7 @@ const editDiskThreshold = useCommandComponent(EditDiskThreshold)
 </script>
 
 <template>
-    <div class="settings-grid">
+    <div class="settings-grid settings-grid--alarm">
         <article class="settings-card">
             <header class="settings-card__header">
                 <span class="settings-card__icon"><IconGauge /></span>
@@ -485,6 +493,36 @@ const editDiskThreshold = useCommandComponent(EditDiskThreshold)
                     </el-button>
                 </div>
             </div>
+        </article>
+
+        <article class="settings-card">
+            <header class="settings-card__header">
+                <span class="settings-card__icon"><IconBellRing /></span>
+                <div class="settings-card__heading">
+                    <h3 class="settings-card__title">
+                        {{ t('setting.alarmMessageTitle') }}
+                    </h3>
+                    <p class="settings-card__description">
+                        {{ t('setting.alarmMessageTitleCardTips') }}
+                    </p>
+                </div>
+            </header>
+
+            <div class="settings-threshold">
+                <span class="settings-threshold__label">{{ t('setting.alarmMessageTitle') }}</span>
+                <span class="settings-threshold__value">{{ alarmMessageSetting.message_title }}</span>
+                <el-button
+                    class="settings-chip"
+                    :aria-label="t('setting.editAlarmMessageTitle')"
+                    @click="editAlarmMessageTitle({ title: 'setting.editAlarmMessageTitle', setting: alarmMessageSetting, onSaved: loadAlarmMessageSetting })"
+                >
+                    {{ t('setting.edit') }}
+                </el-button>
+            </div>
+
+            <p class="settings-card__hint">
+                {{ t('setting.alarmMessageTitleTips') }}
+            </p>
         </article>
 
         <article class="settings-card">
@@ -542,7 +580,13 @@ const editDiskThreshold = useCommandComponent(EditDiskThreshold)
                         class="settings-row__input"
                         :placeholder="t('setting.receiverPlaceholder')"
                     />
-                    <el-button class="settings-chip settings-chip--sm" @click="mailTest">
+                    <el-button
+                        class="settings-chip settings-chip--sm"
+                        data-testid="mail-test"
+                        :loading="mailTesting"
+                        :disabled="mailTesting"
+                        @click="mailTest"
+                    >
                         {{ t('setting.test') }}
                     </el-button>
                 </div>
@@ -811,36 +855,6 @@ const editDiskThreshold = useCommandComponent(EditDiskThreshold)
                 </div>
             </section>
         </article>
-
-        <article class="settings-card">
-            <header class="settings-card__header">
-                <span class="settings-card__icon"><IconBellRing /></span>
-                <div class="settings-card__heading">
-                    <h3 class="settings-card__title">
-                        {{ t('setting.alarmMessageTitle') }}
-                    </h3>
-                    <p class="settings-card__description">
-                        {{ t('setting.alarmMessageTitleCardTips') }}
-                    </p>
-                </div>
-            </header>
-
-            <div class="settings-threshold">
-                <span class="settings-threshold__label">{{ t('setting.alarmMessageTitle') }}</span>
-                <span class="settings-threshold__value">{{ alarmMessageSetting.message_title }}</span>
-                <el-button
-                    class="settings-chip"
-                    :aria-label="t('setting.editAlarmMessageTitle')"
-                    @click="editAlarmMessageTitle({ title: 'setting.editAlarmMessageTitle', setting: alarmMessageSetting, onSaved: loadAlarmMessageSetting })"
-                >
-                    {{ t('setting.edit') }}
-                </el-button>
-            </div>
-
-            <p class="settings-card__hint">
-                {{ t('setting.alarmMessageTitleTips') }}
-            </p>
-        </article>
     </div>
 </template>
 
@@ -866,6 +880,7 @@ const editDiskThreshold = useCommandComponent(EditDiskThreshold)
 
 .settings-channels__tabs {
   display: inline-flex;
+  flex-wrap: wrap;
   gap: var(--am-spacing-xs);
   min-width: 0;
   padding: 4px;

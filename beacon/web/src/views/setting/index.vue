@@ -365,6 +365,21 @@ function openRoleCreate() {
   min-width: 0;
 }
 
+// 告警设置包含阈值、消息标题、邮箱与群机器人四张卡：宽屏按「通用配置 / 投递渠道」
+// 两列排布，减少整页纵向滚动；窄屏回落到单列。
+:deep(.settings-grid.settings-grid--alarm) {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  align-items: start;
+  gap: var(--am-spacing-md);
+}
+
+@media (max-width: 1100px) {
+  :deep(.settings-grid.settings-grid--alarm) {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
 :deep(.settings-card) {
   min-width: 0;
   display: flex;
@@ -486,6 +501,8 @@ function openRoleCreate() {
 
 :deep(.settings-panel__footer) {
   display: flex;
+  flex-wrap: wrap;
+  align-items: center;
   justify-content: flex-end;
   gap: var(--am-spacing-sm);
 }
@@ -566,6 +583,7 @@ function openRoleCreate() {
   min-width: 0;
   color: var(--am-foreground-primary);
   font-size: var(--am-font-sm);
+  overflow-wrap: anywhere;
 }
 
 :deep(.settings-chip.el-button) {

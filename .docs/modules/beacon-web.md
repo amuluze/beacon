@@ -110,7 +110,7 @@
 - 监控上下文条（`components/Agent/MonitorContextBar.vue`）按 `stale` prop 切换状态表达：正常为成功色点 +「实时」，过期改为 `accent-warning` 点 +「数据过期」；主机分组传 CPU/内存/磁盘任一的 `freshness.stale`，容器分组传容器用量的 `freshness.stale`。
 - 弹层头部统一由 `components/DialogHeader/index.vue` 承担（28×28 `accent-primary-soft` 图标块 + 14/600 标题），通过 `#header` 插槽挂载，关闭按钮沿用 Element Plus 的 header 关闭入口；三处稿面无图标块的弹层（安装 Agent、删除确认、修改密码）只保留默认标题。弹层壳体（`surface-elevated` 底、`border-subtle` 描边、Modal `radius-md` + `0 8px 24px #00000066`、Drawer 左缘贴屏无阴影、头部 16/24、底部上下边框）由 `styles/element.scss` 的 `.el-overlay .el-dialog` / `.el-drawer` 规则单点定义，共享确认弹窗可经 `ConfirmDialog` / `useConfirmCommand` 的 `badge` 参数追加图标块（清理虚悬镜像用）。**Element Plus 样式只允许从 `main.ts` 的全量 `element-plus/dist/index.css` 统一加载**（`vite.config.ts` 的 `ElementPlusResolver` 统一 `importStyle: false`）：组件按需懒加载样式会在路由 chunk 里晚于应用覆盖样式注入，反压弹层 padding / 圆角、抽屉与输入框底色等同特异性规则；`.el-overlay .el-dialog` 前缀则保证壳体规格不被 Element 默认值反压。
 - 用户列表以 `ids: string[]` typed props 打开删除确认组件；删除成功才关闭弹窗并刷新列表，请求失败时保留目标与输入状态。告警设置统一使用 `memory` 类型，内存与磁盘编辑组件提交规范类型并仅在成功后关闭、刷新。
-- 告警设置页加载并展示全局告警消息标题，通过独立 `EditAlarmMessageTitle` 组件提交裁剪后的单行 1–128 字符标题；成功后关闭并刷新，失败时保留弹窗与本地输入。
+- 告警设置页加载并展示全局告警消息标题，通过独立 `EditAlarmMessageTitle` 组件提交裁剪后的单行 1–128 字符标题；成功后关闭并刷新，失败时保留弹窗与本地输入。告警卡片在宽屏按两列网格排布（阈值 + 消息标题、邮箱 + 群机器人），窄屏回落单列；邮箱测试请求期间按钮 loading 且忽略重复点击。
 - 管理控制台不再注册 Web Terminal 路由、顶层导航或主机监控跳转入口；底层 Terminal 组件及 Server `/ws/terminal` 通道仍保留，但不会由当前页面树挂载。
 - 角色管理列表的权限列默认折叠为「N 个分组 · M 项权限」摘要，支持按角色独立展开 / 收起；无权限角色显示「暂无权限」，展开后继续按资源分组树展示。
 - 接口管理列表操作列按当前状态提供「禁用 / 启用」动作，经 `POST /api/v1/resource/resource_status_update` 提交后仅在成功时刷新列表并提示，失败保留原状态；请求期间其余行动作禁用。新建角色的可授权接口清单只加载启用中的资源。
