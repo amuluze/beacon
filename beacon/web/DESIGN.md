@@ -117,7 +117,7 @@
 | `font-sans` | Inter | 界面正文字体 |
 | `font-mono` | Geist Mono | 指标值、ID、时间戳、镜像 Tag、大小、版本号 |
 | `font-size-xs` | 11px | 时间戳、轴标签、辅助说明 |
-| `font-size-sm` | 13px | 控件正文、按钮、表单标签、审计表头 |
+| `font-size-sm` | 13px | 控件正文、按钮、表单标签、设置列表表头 |
 | `font-size-md` | 14px | 正文、卡片标题 |
 | `font-size-lg` | 18px | 品牌字标、空态标题 |
 | `font-size-xl` | 24px | 区块标题 |
@@ -139,7 +139,7 @@
 
 ### 5.3.1 控制台排版映射
 
-- 字号承载层级：`2xl` 只用于页面主标题与 KPI 大数字；`xl` 用于区块标题；`md` 用于卡片标题与正文；`sm` 是控件文字与审计表头的默认档；`xs` 覆盖列表表头、时间戳、辅助说明与标签。
+- 字号承载层级：`2xl` 只用于页面主标题与 KPI 大数字；`xl` 用于区块标题；`md` 用于卡片标题与正文；`sm` 是控件文字与设置列表表头的默认档；`xs` 覆盖时间戳、辅助说明与标签。
 - 同一行内的元信息用 `·`（`foreground-muted`）分隔，不使用竖线或空格。
 
 ## 6. 控制台布局系统
@@ -297,7 +297,7 @@ Tab 变体：激活项 = `accent-primary` 600 文字，右侧 mono 计数；未�
 
 ### 8.3 表格规格
 
-容器 `surface-card` + `radius-md`；表头 `surface-secondary` 高 44，文字 11/500 `foreground-secondary`（审计表例外：13/600 `foreground-primary`）；数据行 10/16（探针表 12/16）、行间 `border-subtle`，行底 `surface-primary`；名称列取 `foreground-primary` / 500，镜像 Tag 取 `accent-primary`；分页条高 48、`surface-card` 底、顶部 `border-subtle`，页码 28×24、当前页 `accent-primary` 实底 + 11/600 `foreground-on-accent`。
+容器 `surface-card` + `radius-md`；表头 `surface-secondary` 高 44，文字 11/500 `foreground-secondary`（设置工作区五个列表页统一为 13/600 `foreground-primary`）；数据行 10/16（探针表 12/16）、行间 `border-subtle`，行底 `surface-primary`；名称列取 `foreground-primary` / 500，镜像 Tag 取 `accent-primary`；分页条高 48、`surface-card` 底、顶部 `border-subtle`，页码 28×24、当前页 `accent-primary` 实底 + 11/600 `foreground-on-accent`。
 
 **容器表列宽**
 
@@ -349,7 +349,7 @@ Tab 变体：激活项 = `accent-primary` 600 文字，右侧 mono 计数；未�
 
 Tab 切换不整页刷新，标题区、eyebrow 与右侧 mono 标签（管理员及 `readOnly` 会话为 `Alerts · Docker · Probes · Users · Roles · APIs · Audit`，普通非管理员为 `Alerts · Docker · Probes · Audit`）保持不变。
 
-一级 Tab 条为分段控件：条体 `surface-secondary` 底、`border-subtle` 描边、`radius-md`、内边距 4；每个 Tab **等宽**（`min-width: 96px`，内边距 7/14，选中态 `surface-card` 底 + `accent-primary` 文字 + `border-primary` 描边），条宽只由 Tab 数量决定（管理员 6 项约 606px、非管理员 3 项约 306px），左对齐，不随标签字数或选中状态抖动。`tab` 与 URL 双向同步，无权访问的 Tab 不渲染，深链带无权 Tab 时回落 `config`。列表页沿用固定高度宿主（560），让表格有确定参照；用户管理的新建弹层由工具栏按钮触发。
+一级 Tab 条为分段控件：条体 `surface-secondary` 底、`border-subtle` 描边、`radius-md`、内边距 4；每个 Tab **等宽**（`min-width: 96px`，内边距 7/14，选中态 `surface-card` 底 + `accent-primary` 文字 + `border-primary` 描边），条宽只由 Tab 数量决定（管理员 6 项约 606px、非管理员 3 项约 306px），左对齐，不随标签字数或选中状态抖动。`tab` 与 URL 双向同步，无权访问的 Tab 不渲染，深链带无权 Tab 时回落 `config`。五个列表页共用 `.am-setting-list` 纵向布局：表格直接置于区块内容区，`max-height: 360px`（行少时按内容收缩、超出后表体滚动），弹性列用 `min-width` 撑满宽度，分页紧邻表格下方右对齐；用户管理的新建弹层由工具栏按钮触发。
 
 标题区 eyebrow 为 `CONFIGURATION`，副标题「告警通道、Docker 镜像加速、账户权限与审计日志的统一配置入口。」（右侧 mono 标签沿用上一段统一口径，不在此重复）。
 
@@ -370,13 +370,17 @@ Tab 切换不整页刷新，标题区、eyebrow 与右侧 mono 标签（管理�
 
 ### 9.4 五个列表页
 
+五页共用审计日志的列表形态：表头 13/600 `foreground-primary`，表格 `max-height: 360px`、`border`，主内容列用 `min-width` 吸收剩余宽度，操作列固定宽度贴右；数据列左对齐，创建时间与版本号用 mono。
+
 | 页 | 列 | 备注 |
 |----|----|------|
 | 探针管理 | Agent 名称 / 状态 / 版本 / 操作 | 名称列主行为 Agent 名称、次行为 mono 的 `os/arch`；状态用 `BeaconStatusTagSuccess`（在线）/ `BeaconStatusTagDanger`（离线）；版本列为 mono 版本号，落后于最新版本时加「可升级」软标签（`accent-primary-soft` 底 + `accent-primary` 文字），与最新一致时标「最新」；操作列为 `circle-arrow-up` + 「升级」，仅管理员可见且离线时置灰（[agent-lifecycle-update IU007](../../.specs/domain/agent-lifecycle-update.md)）；工具条左侧为名称搜索与状态分段筛选（全部 / 在线 / 离线带计数），右侧为「共 N 个探针 · M 个在线」、自动更新开关（仅管理员；部署未启用时禁用）与刷新 |
 | 用户管理 | 用户名 / 角色 / 状态 / 创建时间 / 操作 | 状态用 `BeaconStatusTagSuccess/Danger/Neutral`；分页「共 5 条 / 10 条/页」 |
-| 角色管理 | 角色名 / 权限 / 状态 / 创建时间 | 权限列以**资源树**呈现（分组名 + 接口名），三类角色统一为同一形态；角色选项按账户领域约束提供；区段页头右侧「新建角色」主按钮（`plus` 图标）打开 `Create Role Modal`，弹层内定义角色名与备注、按接口分组勾选可授权接口（带「已选 N / M」、「全选」「清空」）、状态默认启用 |
-| 接口管理 | 接口名称 / URL / 请求方式 / 状态 | URL 用 mono；请求方式用 tag（GET / POST） |
+| 角色管理 | 角色名 / 权限 / 状态 / 创建时间 | 权限列以**资源树**呈现（分组名 + 接口名），默认折叠为「N 个分组 · M 项权限」摘要并提供行内「展开 / 收起」，展开状态按角色独立维护，组内节点可继续折叠；无权限时显示「暂无权限」；角色选项按账户领域约束提供；区段页头右侧「新建角色」主按钮（`plus` 图标）打开 `Create Role Modal`，弹层内定义角色名与备注、按接口分组勾选可授权接口（带「已选 N / M」、「全选」「清空」）、状态默认启用 |
+| 接口管理 | 接口名称 / URL / 请求方式 / 状态 / 操作 | URL 用 mono；请求方式用 tag（GET / POST）；操作列按状态显示「禁用 / 启用」，成功后刷新并提示、失败保留原状态，接口管理自身与「查询权限」由服务端拒绝禁用 |
 | 审计日志 | ID / 用户 / Agent / 操作 / 操作时间 | 记录用户与 Agent 的关键操作；「共 128 条」为数量展示格式 |
+
+**列宽（固定 / 弹性）**：探针 `380* / 160 / 260 / 160`；用户 `44 / 160 / 260* / 120 / 200 / 220`；角色 `160 / 520* / 140 / 200`；接口 `180 / 420* / 140 / 140 / 140`；审计 `120 / 180 / 180 / 280* / 220`（`*` 为 `min-width` 弹性列）。探针与用户页分页 `total, sizes, prev, pager, next`（无跳页框），探针页按筛选结果前端分页、筛选变化回到第一页；审计页分页保持 `total, pager`。
 
 ## 10. 认证与异常态
 

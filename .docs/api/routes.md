@@ -6,7 +6,7 @@
 
 总览：
 
-- `beacon` Server：80 条业务路由（`/api/v1/*`）+ `/health`、`/ready` 探针 + 2 个 WebSocket 端点（`/ws/terminal`、`/ws/:id`）
+- `beacon` Server：81 条业务路由（`/api/v1/*`）+ `/health`、`/ready` 探针 + 2 个 WebSocket 端点（`/ws/terminal`、`/ws/:id`）
 
 ## 探针与中间件
 
@@ -63,6 +63,7 @@
 | POST | `/api/v1/role/role_update` | `accountAPI.RoleUpdate` | JWT + Casbin | 更新角色 |
 | POST | `/api/v1/role/role_delete` | `accountAPI.RoleDelete` | JWT + Casbin | 删除角色 |
 | GET | `/api/v1/resource/resource_query` | `accountAPI.ResourceQuery` | JWT + Casbin | 查询资源（菜单/接口）列表 |
+| POST | `/api/v1/resource/resource_status_update` | `accountAPI.ResourceStatusUpdate` | JWT + Casbin | 更新资源（接口权限）状态为启用（`1`）或禁用（`2`）；同步该路径/方法的角色 Casbin 策略，禁用后移除全部角色策略、启用后按角色关联恢复；接口管理自身与 `查询权限` 禁止禁用 |
 
 ### Agent 列表与更新
 

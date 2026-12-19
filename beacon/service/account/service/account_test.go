@@ -3,6 +3,7 @@ package service
 import (
 	"context"
 	"errors"
+	"strings"
 	"testing"
 	"time"
 
@@ -605,6 +606,7 @@ func TestAccountService_RoleCreate(t *testing.T) {
 								ID:     resourceID,
 								Path:   "/api/posts",
 								Method: "POST",
+								Status: 1,
 							},
 						},
 					}, nil
@@ -748,6 +750,97 @@ func TestAccountService_ResourceQuery(t *testing.T) {
 				assert.Equal(t, tt.want.Data[i].Status, got.Data[i].Status)
 			}
 		})
+	}
+}
+
+func TestAccountService_ResourceStatusUpdateSyncsCasbin(t *testing.T) {
+	ctx := context.Background()
+	resourceID := uuid.Must(uuid.NewV7())
+	roleID := uuid.Must(uuid.NewV7())
+	resource := &model.Resource{
+		ID:     resourceID,
+		Name:   "查询用户",
+		Path:   "/api/v1/user/user_query",
+		Method: "GET",
+		Status: 1,
+	}
+	role := &model.Role{
+		ID:        roleID,
+		Name:      "ops",
+		Status:    1,
+		Resources: model.Resources{resource},
+	}
+	enforcer := newTestEnforcer(t)
+	_, err := enforcer.AddNamedPolicy("p", roleID.String(), resource.Path, resource.Method)
+	require.NoError(t, err)
+
+	repo := testutil.NewFakeAccountRepo()
+	repo.ResourceQueryFn = func(_ context.Context, _ schema.ResourceQueryArgs) (model.Resources, error) {
+		return model.Resources{resource}, nil
+	}
+	repo.RoleQueryFn = func(_ context.Context, _ schema.RoleQueryArgs) (model.Roles, error) {
+		return model.Roles{role}, nil
+	}
+	var updates []schema.ResourceStatusUpdateArgs
+	repo.ResourceStatusUpdateFn = func(_ context.Context, args schema.ResourceStatusUpdateArgs) error {
+		updates = append(updates, args)
+		return nil
+	}
+	svc := NewAccountService(repo, enforcer)
+
+	require.NoError(t, svc.ResourceStatusUpdate(ctx, schema.ResourceStatusUpdateArgs{ID: resourceID.String(), Status: 2}))
+	require.Len(t, updates, 1)
+	assert.Equal(t, schema.ResourceStatusUpdateArgs{ID: resourceID.String(), Status: 2}, updates[0])
+	has, err := enforcer.HasPolicy(roleID.String(), resource.Path, resource.Method)
+	require.NoError(t, err)
+	assert.False(t, has, "disabled permission must remove role policies")
+
+	resource.Status = 2
+	require.NoError(t, svc.ResourceStatusUpdate(ctx, schema.ResourceStatusUpdateArgs{ID: resourceID.String(), Status: 1}))
+	require.Len(t, updates, 2)
+	assert.Equal(t, 1, updates[1].Status)
+	has, err = enforcer.HasPolicy(roleID.String(), resource.Path, resource.Method)
+	require.NoError(t, err)
+	assert.True(t, has, "enabled permission must restore policies for linked roles")
+}
+
+func TestAccountService_ResourceStatusUpdateRejectsMissingAndProtectedResources(t *testing.T) {
+	ctx := context.Background()
+	updateCalled := false
+	repo := testutil.NewFakeAccountRepo()
+	repo.ResourceStatusUpdateFn = func(_ context.Context, _ schema.ResourceStatusUpdateArgs) error {
+		updateCalled = true
+		return nil
+	}
+	svc := NewAccountService(repo, newTestEnforcer(t))
+
+	err := svc.ResourceStatusUpdate(ctx, schema.ResourceStatusUpdateArgs{
+		ID:     "019f8dbc-8781-7af3-bf49-e7fafa912e87",
+		Status: 2,
+	})
+	if !errors.Is(err, gorm.ErrRecordNotFound) {
+		t.Fatalf("missing resource error = %v, want record not found", err)
+	}
+	if updateCalled {
+		t.Fatal("missing resource must not persist a status change")
+	}
+
+	protected := &model.Resource{
+		ID:     uuid.Must(uuid.NewV7()),
+		Name:   "查询资源",
+		Path:   "/api/v1/resource/resource_query",
+		Method: "GET",
+		Status: 1,
+	}
+	repo.ResourceQueryFn = func(_ context.Context, _ schema.ResourceQueryArgs) (model.Resources, error) {
+		return model.Resources{protected}, nil
+	}
+	err = svc.ResourceStatusUpdate(ctx, schema.ResourceStatusUpdateArgs{ID: protected.ID.String(), Status: 2})
+	if err == nil || !strings.Contains(err.Error(), "不可禁用") {
+		t.Fatalf("protected resource disable error = %v, want rejection", err)
+	}
+	if updateCalled {
+		t.Fatal("protected resource must not persist a status change")
 	}
 }
 

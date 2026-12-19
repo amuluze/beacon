@@ -107,34 +107,36 @@ var _ authRepo.IAuthRepository = (*FakeAuthRepo)(nil)
 // ── FakeAccountRepo ──
 
 type FakeAccountRepo struct {
-	UserQueryFn     func(ctx context.Context, args schema.UserQueryArgs) (model.Users, error)
-	UserCreateFn    func(ctx context.Context, args schema.UserCreateArgs) (model.User, error)
-	UserUpdateFn    func(ctx context.Context, args schema.UserUpdateArgs) (model.User, error)
-	UserDeleteFn    func(ctx context.Context, args schema.UserDeleteArgs) error
-	UserCountFn     func(ctx context.Context) (int64, error)
-	RoleQueryFn     func(ctx context.Context, args schema.RoleQueryArgs) (model.Roles, error)
-	RoleCreateFn    func(ctx context.Context, args schema.RoleCreateArgs) (model.Role, error)
-	RoleUpdateFn    func(ctx context.Context, args schema.RoleUpdateArgs) (model.Role, error)
-	RoleDeleteFn    func(ctx context.Context, args schema.RoleDeleteArgs) error
-	RoleCountFn     func(ctx context.Context) (int64, error)
-	ResourceQueryFn func(ctx context.Context, args schema.ResourceQueryArgs) (model.Resources, error)
-	ResourceCountFn func(ctx context.Context) (int64, error)
+	UserQueryFn            func(ctx context.Context, args schema.UserQueryArgs) (model.Users, error)
+	UserCreateFn           func(ctx context.Context, args schema.UserCreateArgs) (model.User, error)
+	UserUpdateFn           func(ctx context.Context, args schema.UserUpdateArgs) (model.User, error)
+	UserDeleteFn           func(ctx context.Context, args schema.UserDeleteArgs) error
+	UserCountFn            func(ctx context.Context) (int64, error)
+	RoleQueryFn            func(ctx context.Context, args schema.RoleQueryArgs) (model.Roles, error)
+	RoleCreateFn           func(ctx context.Context, args schema.RoleCreateArgs) (model.Role, error)
+	RoleUpdateFn           func(ctx context.Context, args schema.RoleUpdateArgs) (model.Role, error)
+	RoleDeleteFn           func(ctx context.Context, args schema.RoleDeleteArgs) error
+	RoleCountFn            func(ctx context.Context) (int64, error)
+	ResourceQueryFn        func(ctx context.Context, args schema.ResourceQueryArgs) (model.Resources, error)
+	ResourceCountFn        func(ctx context.Context) (int64, error)
+	ResourceStatusUpdateFn func(ctx context.Context, args schema.ResourceStatusUpdateArgs) error
 }
 
 func NewFakeAccountRepo() *FakeAccountRepo {
 	return &FakeAccountRepo{
-		UserQueryFn:     func(ctx context.Context, args schema.UserQueryArgs) (model.Users, error) { return nil, nil },
-		UserCreateFn:    func(ctx context.Context, args schema.UserCreateArgs) (model.User, error) { return model.User{}, nil },
-		UserUpdateFn:    func(ctx context.Context, args schema.UserUpdateArgs) (model.User, error) { return model.User{}, nil },
-		UserDeleteFn:    func(ctx context.Context, args schema.UserDeleteArgs) error { return nil },
-		UserCountFn:     func(ctx context.Context) (int64, error) { return 0, nil },
-		RoleQueryFn:     func(ctx context.Context, args schema.RoleQueryArgs) (model.Roles, error) { return nil, nil },
-		RoleCreateFn:    func(ctx context.Context, args schema.RoleCreateArgs) (model.Role, error) { return model.Role{}, nil },
-		RoleUpdateFn:    func(ctx context.Context, args schema.RoleUpdateArgs) (model.Role, error) { return model.Role{}, nil },
-		RoleDeleteFn:    func(ctx context.Context, args schema.RoleDeleteArgs) error { return nil },
-		RoleCountFn:     func(ctx context.Context) (int64, error) { return 0, nil },
-		ResourceQueryFn: func(ctx context.Context, args schema.ResourceQueryArgs) (model.Resources, error) { return nil, nil },
-		ResourceCountFn: func(ctx context.Context) (int64, error) { return 0, nil },
+		UserQueryFn:            func(ctx context.Context, args schema.UserQueryArgs) (model.Users, error) { return nil, nil },
+		UserCreateFn:           func(ctx context.Context, args schema.UserCreateArgs) (model.User, error) { return model.User{}, nil },
+		UserUpdateFn:           func(ctx context.Context, args schema.UserUpdateArgs) (model.User, error) { return model.User{}, nil },
+		UserDeleteFn:           func(ctx context.Context, args schema.UserDeleteArgs) error { return nil },
+		UserCountFn:            func(ctx context.Context) (int64, error) { return 0, nil },
+		RoleQueryFn:            func(ctx context.Context, args schema.RoleQueryArgs) (model.Roles, error) { return nil, nil },
+		RoleCreateFn:           func(ctx context.Context, args schema.RoleCreateArgs) (model.Role, error) { return model.Role{}, nil },
+		RoleUpdateFn:           func(ctx context.Context, args schema.RoleUpdateArgs) (model.Role, error) { return model.Role{}, nil },
+		RoleDeleteFn:           func(ctx context.Context, args schema.RoleDeleteArgs) error { return nil },
+		RoleCountFn:            func(ctx context.Context) (int64, error) { return 0, nil },
+		ResourceQueryFn:        func(ctx context.Context, args schema.ResourceQueryArgs) (model.Resources, error) { return nil, nil },
+		ResourceCountFn:        func(ctx context.Context) (int64, error) { return 0, nil },
+		ResourceStatusUpdateFn: func(ctx context.Context, args schema.ResourceStatusUpdateArgs) error { return nil },
 	}
 }
 
@@ -169,6 +171,9 @@ func (f *FakeAccountRepo) ResourceQuery(ctx context.Context, args schema.Resourc
 }
 func (f *FakeAccountRepo) ResourceCount(ctx context.Context) (int64, error) {
 	return f.ResourceCountFn(ctx)
+}
+func (f *FakeAccountRepo) ResourceStatusUpdate(ctx context.Context, args schema.ResourceStatusUpdateArgs) error {
+	return f.ResourceStatusUpdateFn(ctx, args)
 }
 
 var _ accountRepo.IAccountRepository = (*FakeAccountRepo)(nil)

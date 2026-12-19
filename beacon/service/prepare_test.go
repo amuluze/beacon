@@ -333,6 +333,86 @@ func TestInitAccountSyncsNewRoutesToExistingAdminRole(t *testing.T) {
 	}
 }
 
+func TestInitAccountPreservesDisabledResourceAndOmitsCasbinPolicies(t *testing.T) {
+	db, err := database.NewDB(
+		database.WithType("sqlite"),
+		database.WithDBName(filepath.Join(t.TempDir(), "beacon-disabled-resource")),
+	)
+	if err != nil {
+		t.Fatalf("create test database: %v", err)
+	}
+	t.Cleanup(db.Close)
+	if err := db.AutoMigrate(&model.User{}, &model.Role{}, &model.Resource{}); err != nil {
+		t.Fatalf("migrate account models: %v", err)
+	}
+
+	disabledResource := &model.Resource{
+		ID:     uuid.MustUUID(),
+		Name:   "查询主机信息",
+		Path:   "/api/v1/host/host_info",
+		Method: fiber.MethodGet,
+		Status: 2,
+	}
+	adminRole := &model.Role{ID: uuid.MustUUID(), Name: "管理员", Status: 1}
+	admin := &model.User{
+		ID:       uuid.MustUUID(),
+		Username: "admin",
+		Password: "x",
+		IsAdmin:  1,
+		Status:   1,
+		Roles:    model.Roles{adminRole},
+	}
+	if err := db.Create(admin).Error; err != nil {
+		t.Fatalf("create admin: %v", err)
+	}
+	if err := db.Create(disabledResource).Error; err != nil {
+		t.Fatalf("create disabled resource: %v", err)
+	}
+
+	app := fiber.New()
+	app.Get("/api/v1/host/host_info", func(c *fiber.Ctx) error { return c.SendStatus(fiber.StatusNoContent) }).Name("查询主机信息")
+	enforcer, err := casbin.NewSyncedEnforcer(filepath.Join("..", "configs", "model.conf"))
+	if err != nil {
+		t.Fatalf("create Casbin enforcer: %v", err)
+	}
+	prepare := &Prepare{db: db, enforcer: enforcer}
+	if err := prepare.InitAccount(app); err != nil {
+		t.Fatalf("InitAccount: %v", err)
+	}
+
+	var stored model.Resource
+	if err := db.First(&stored, "id = ?", disabledResource.ID).Error; err != nil {
+		t.Fatalf("reload resource: %v", err)
+	}
+	if stored.Status != 2 {
+		t.Fatalf("InitAccount reset disabled resource status to %d", stored.Status)
+	}
+	if err := prepare.InitCasbinRules(); err != nil {
+		t.Fatalf("InitCasbinRules: %v", err)
+	}
+	allowed, err := enforcer.Enforce(admin.ID.String(), stored.Path, stored.Method)
+	if err != nil {
+		t.Fatalf("enforce disabled resource: %v", err)
+	}
+	if allowed {
+		t.Fatal("disabled resource must not produce a Casbin policy")
+	}
+
+	if err := db.Model(&stored).Update("status", 1).Error; err != nil {
+		t.Fatalf("enable resource: %v", err)
+	}
+	if err := prepare.InitCasbinRules(); err != nil {
+		t.Fatalf("InitCasbinRules after enable: %v", err)
+	}
+	allowed, err = enforcer.Enforce(admin.ID.String(), stored.Path, stored.Method)
+	if err != nil {
+		t.Fatalf("enforce enabled resource: %v", err)
+	}
+	if !allowed {
+		t.Fatal("enabled resource must restore Casbin policy for linked role")
+	}
+}
+
 func TestInitAlarmThresholdNormalizesRecordsAndPreservesOverrides(t *testing.T) {
 	db, err := database.NewDB(
 		database.WithType("sqlite"),

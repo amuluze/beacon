@@ -79,7 +79,8 @@ async function loadResources() {
   loading.value = true
   try {
     const { data } = await queryResource()
-    resources.value = data.data || []
+    // 已禁用的接口权限不再出现在可授权清单中。
+    resources.value = (data.data || []).filter(item => item.status === 1)
   }
   finally {
     loading.value = false

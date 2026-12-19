@@ -76,6 +76,23 @@ describe('create role dialog', () => {
         expect(wrapper.text()).toContain('account.rolePermissionSelected:{"selected":3,"total":3}')
     })
 
+    it('hides disabled api permissions from the grantable list', async () => {
+        mocks.queryResource.mockResolvedValue({
+            data: {
+                data: [
+                    ...resources,
+                    { id: 'r4', name: '已禁用接口', path: '/api/v1/disabled/query', method: 'GET', status: 2 },
+                ],
+            },
+        })
+
+        const wrapper = mountDialog()
+        await vi.waitFor(() => expect(wrapper.text()).toContain('/api/v1/host/query'))
+
+        expect(wrapper.text()).not.toContain('已禁用接口')
+        expect(wrapper.text()).not.toContain('/api/v1/disabled/query')
+    })
+
     it('clears the selection through the clear action', async () => {
         const wrapper = mountDialog()
         await vi.waitFor(() => expect(wrapper.text()).toContain('/api/v1/host/query'))

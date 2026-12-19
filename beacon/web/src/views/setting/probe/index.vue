@@ -19,6 +19,9 @@ const agents = ref<AgentInfo[]>([])
 const loading = ref(false)
 const keyword = ref('')
 const statusFilter = ref<StatusFilter>('all')
+const page = ref(1)
+const size = ref(10)
+const pageSizes = [10, 20, 50, 100]
 // 最新可用版本来自 /api/v1/system/version，用于在版本列标记「可升级」。
 const latestVersion = ref('')
 
@@ -42,6 +45,33 @@ const filteredAgents = computed(() => {
     return (item.hostname || '').toLowerCase().includes(term) || item.agent_id.toLowerCase().includes(term)
   })
 })
+
+const filteredTotal = computed(() => filteredAgents.value.length)
+
+// 分页同样在前端完成：筛选结果按页切片，列表变化时回落到有效页码。
+const pagedAgents = computed(() => {
+  const start = (page.value - 1) * size.value
+  return filteredAgents.value.slice(start, start + size.value)
+})
+
+watch([keyword, statusFilter], () => {
+  page.value = 1
+})
+
+watch(filteredTotal, (total) => {
+  const maxPage = Math.max(1, Math.ceil(total / size.value))
+  if (page.value > maxPage)
+    page.value = maxPage
+})
+
+function handleSizeChange(value: number) {
+  size.value = value
+  page.value = 1
+}
+
+function handleCurrentChange(value: number) {
+  page.value = value
+}
 
 function isUpgradable(row: AgentInfo) {
   return Boolean(latestVersion.value) && row.version !== latestVersion.value
@@ -128,7 +158,7 @@ function openUpgrade(row: AgentInfo) {
 </script>
 
 <template>
-    <div class="am-container">
+    <div class="am-setting-list">
         <div class="am-probe-toolbar">
             <div class="am-probe-toolbar__left">
                 <el-input
@@ -181,64 +211,73 @@ function openUpgrade(row: AgentInfo) {
                 </el-button>
             </div>
         </div>
-        <div class="am-table">
-            <el-table
-                v-loading="loading"
-                :data="filteredAgents"
-                :header-cell-style="{ height: '44px', fontSize: '11px', fontWeight: '500', color: 'var(--am-foreground-secondary)', background: 'var(--am-surface-secondary)' }"
-                height="100%"
-                border
-            >
-                <el-table-column prop="hostname" :label="$t('probe.columnName')" width="380">
-                    <template #default="scope">
-                        <div class="am-probe__name">
-                            {{ scope.row.hostname || scope.row.agent_id }}
-                        </div>
-                        <div class="am-probe__meta">
-                            {{ scope.row.os || '-' }}/{{ scope.row.arch || '-' }}
-                        </div>
-                    </template>
-                </el-table-column>
-                <el-table-column prop="status" :label="$t('probe.columnStatus')" width="160">
-                    <template #default="scope">
-                        <el-tag v-if="scope.row.status === 'online'" type="success">
-                            {{ $t('probe.online') }}
-                        </el-tag>
-                        <el-tag v-else type="danger">
-                            {{ $t('probe.offline') }}
-                        </el-tag>
-                    </template>
-                </el-table-column>
-                <el-table-column prop="version" :label="$t('probe.columnVersion')" width="260">
-                    <template #default="scope">
-                        <div class="am-probe__version-cell">
-                            <span class="am-probe__version">{{ scope.row.version || '-' }}</span>
-                            <span v-if="isUpgradable(scope.row as AgentInfo)" class="am-probe__badge am-probe__badge--upgradable">
-                                {{ $t('probe.upgradable') }}
-                            </span>
-                            <span v-else-if="latestVersion && scope.row.version" class="am-probe__badge">
-                                {{ $t('probe.latest') }}
-                            </span>
-                        </div>
-                    </template>
-                </el-table-column>
-                <el-table-column :label="$t('probe.columnAction')" min-width="160" fixed="right">
-                    <template #default="scope">
-                        <el-button
-                            v-if="isAdmin"
-                            type="primary"
-                            size="small"
-                            text
-                            :disabled="scope.row.status !== 'online'"
-                            @click="openUpgrade(scope.row as AgentInfo)"
-                        >
-                            <svg-icon icon-class="update" />
-                            {{ $t('probe.upgrade') }}
-                        </el-button>
-                        <span v-else class="am-probe__placeholder">—</span>
-                    </template>
-                </el-table-column>
-            </el-table>
+        <el-table
+            v-loading="loading"
+            :data="pagedAgents"
+            :header-cell-style="{ height: '44px', fontSize: '13px', fontWeight: '600', color: 'var(--am-foreground-primary)', background: 'var(--am-surface-secondary)' }"
+            max-height="360px"
+            border
+        >
+            <el-table-column prop="hostname" :label="$t('probe.columnName')" min-width="380">
+                <template #default="scope">
+                    <div class="am-probe__name">
+                        {{ scope.row.hostname || scope.row.agent_id }}
+                    </div>
+                    <div class="am-probe__meta">
+                        {{ scope.row.os || '-' }}/{{ scope.row.arch || '-' }}
+                    </div>
+                </template>
+            </el-table-column>
+            <el-table-column prop="status" :label="$t('probe.columnStatus')" width="160">
+                <template #default="scope">
+                    <el-tag v-if="scope.row.status === 'online'" type="success">
+                        {{ $t('probe.online') }}
+                    </el-tag>
+                    <el-tag v-else type="danger">
+                        {{ $t('probe.offline') }}
+                    </el-tag>
+                </template>
+            </el-table-column>
+            <el-table-column prop="version" :label="$t('probe.columnVersion')" width="260">
+                <template #default="scope">
+                    <div class="am-probe__version-cell">
+                        <span class="am-probe__version">{{ scope.row.version || '-' }}</span>
+                        <span v-if="isUpgradable(scope.row as AgentInfo)" class="am-probe__badge am-probe__badge--upgradable">
+                            {{ $t('probe.upgradable') }}
+                        </span>
+                        <span v-else-if="latestVersion && scope.row.version" class="am-probe__badge">
+                            {{ $t('probe.latest') }}
+                        </span>
+                    </div>
+                </template>
+            </el-table-column>
+            <el-table-column :label="$t('probe.columnAction')" width="160" fixed="right">
+                <template #default="scope">
+                    <el-button
+                        v-if="isAdmin"
+                        type="primary"
+                        size="small"
+                        text
+                        :disabled="scope.row.status !== 'online'"
+                        @click="openUpgrade(scope.row as AgentInfo)"
+                    >
+                        <svg-icon icon-class="update" />
+                        {{ $t('probe.upgrade') }}
+                    </el-button>
+                    <span v-else class="am-probe__placeholder">—</span>
+                </template>
+            </el-table-column>
+        </el-table>
+        <div class="am-setting-list__pagination">
+            <el-pagination
+                v-model:current-page="page"
+                :page-size="size"
+                :page-sizes="pageSizes"
+                :total="filteredTotal"
+                layout="total, sizes, prev, pager, next"
+                @size-change="handleSizeChange"
+                @current-change="handleCurrentChange"
+            />
         </div>
     </div>
 </template>
@@ -249,7 +288,6 @@ function openUpgrade(row: AgentInfo) {
   align-items: center;
   justify-content: space-between;
   gap: var(--am-spacing-md);
-  padding-bottom: var(--am-spacing-sm);
 
   &__left,
   &__right {

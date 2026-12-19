@@ -292,16 +292,15 @@ func syncRouteResources(tx *gorm.DB, resources []*model.Resource) error {
 			return fmt.Errorf("query resource %q: %w", resource.Name, err)
 		}
 
+		// 资源启停状态由控制台维护，启动同步只保留路由事实，不能把已禁用资源重置为启用。
 		if err := tx.Model(&persisted).Updates(map[string]any{
 			"path":   resource.Path,
 			"method": resource.Method,
-			"status": resource.Status,
 		}).Error; err != nil {
 			return fmt.Errorf("update resource %q: %w", resource.Name, err)
 		}
 		persisted.Path = resource.Path
 		persisted.Method = resource.Method
-		persisted.Status = resource.Status
 		*resource = persisted
 	}
 	return nil
@@ -396,6 +395,9 @@ func (a *Prepare) InitCasbinRules() error {
 	}
 	for _, role := range roles {
 		for _, resource := range role.Resources {
+			if resource.Status != 1 {
+				continue
+			}
 			policy := []string{role.ID.String(), resource.Path, resource.Method}
 			desiredPolicies[casbinRuleKey(policy)] = policy
 		}

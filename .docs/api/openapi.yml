@@ -814,6 +814,33 @@ paths:
         required: false
         schema:
           type: string
+  "/api/v1/resource/resource_status_update":
+    post:
+      tags:
+      - resource
+      summary: 更新资源状态
+      operationId: resourceStatusUpdate
+      responses:
+        default:
+          description: 'Failure: status text from middleware, err/msg from business
+            handlers, or error from report/rate limiter'
+          content:
+            text/plain:
+              schema:
+                type: string
+            application/json:
+              schema:
+                oneOf:
+                - "$ref": "#/components/schemas/ErrorResponse"
+                - "$ref": "#/components/schemas/ReportError"
+        '204':
+          description: Success; no response body
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              "$ref": "#/components/schemas/ResourceStatusUpdateArgs"
   "/api/v1/agent/upgrade":
     post:
       tags:
@@ -2643,7 +2670,6 @@ paths:
       - in: query
         name: type
         required: false
-        description: 审计来源过滤：system 仅返回系统（Agent）记录，operator 仅返回操作员记录，留空返回两者合并的时间线。
         schema:
           maxLength: 64
           type: string
@@ -5407,6 +5433,28 @@ components:
       - close_wait
       type: object
       x-go-source: common/rpc/schema/report.go:NetConnReport
+    ResourceStatusUpdateArgs:
+      properties:
+        id:
+          format: uuid
+          minLength: 1
+          type: string
+          x-go-validate: required,uuid
+        status:
+          description: 状态：1启用，2禁用
+          enum:
+          - 1
+          - 2
+          not:
+            enum:
+            - 0
+          type: integer
+          x-go-validate: required,oneof=1 2
+      required:
+      - id
+      - status
+      type: object
+      x-go-source: beacon/service/schema/account.go:ResourceStatusUpdateArgs
   securitySchemes:
     CookieAuth:
       type: apiKey

@@ -143,9 +143,7 @@ function openRoleCreate() {
                     {{ $t('probe.note') }}
                 </p>
             </header>
-            <div class="workspace__table-host">
-                <ProbeManager />
-            </div>
+            <ProbeManager />
         </section>
         <section v-else-if="activeTab === 'users'" class="workspace__section">
             <header class="workspace__section-header">
@@ -165,9 +163,7 @@ function openRoleCreate() {
                     {{ $t('account.newAccount') }}
                 </el-button>
             </header>
-            <div class="workspace__table-host">
-                <UserManager :create-ticket="createTicket" />
-            </div>
+            <UserManager :create-ticket="createTicket" />
         </section>
         <section v-else-if="activeTab === 'roles'" class="workspace__section">
             <header class="workspace__section-header">
@@ -187,9 +183,7 @@ function openRoleCreate() {
                     {{ $t('account.newRole') }}
                 </el-button>
             </header>
-            <div class="workspace__table-host">
-                <RoleManager :create-ticket="roleCreateTicket" />
-            </div>
+            <RoleManager :create-ticket="roleCreateTicket" />
         </section>
         <section v-else-if="activeTab === 'apis'" class="workspace__section">
             <header class="workspace__section-header">
@@ -201,9 +195,7 @@ function openRoleCreate() {
                     {{ $t('setting.apiNote') }}
                 </p>
             </header>
-            <div class="workspace__table-host">
-                <ApiManager />
-            </div>
+            <ApiManager />
         </section>
         <section v-else class="workspace__section">
             <header class="workspace__section-header">
@@ -364,17 +356,6 @@ function openRoleCreate() {
 .workspace__action {
   flex: 0 0 auto;
   margin-left: auto;
-}
-
-// 列表页沿用固定高度宿主，让 el-table 的 height="100%" 有确定参照。
-.workspace__table-host {
-  height: 560px;
-  min-height: 0;
-}
-
-.workspace__table-host :deep(.am-container) {
-  padding: var(--am-spacing-md) 0 0;
-  background: transparent;
 }
 
 :deep(.settings-grid) {

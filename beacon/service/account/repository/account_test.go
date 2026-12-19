@@ -200,6 +200,46 @@ func TestUserUpdateRoleSemantics(t *testing.T) {
 	}
 }
 
+func TestResourceStatusUpdatePersistsStatus(t *testing.T) {
+	db, err := database.NewDB(database.WithType("sqlite"), database.WithDBName(filepath.Join(t.TempDir(), "resource-status.db")))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer db.Close()
+	if err := db.AutoMigrate(&model.Resource{}); err != nil {
+		t.Fatal(err)
+	}
+
+	resource := &model.Resource{
+		ID:     uuid.MustUUID(),
+		Name:   "查询用户",
+		Path:   "/api/v1/user/user_query",
+		Method: "GET",
+		Status: 1,
+	}
+	if err := db.Create(resource).Error; err != nil {
+		t.Fatalf("seed resource: %v", err)
+	}
+
+	repo := NewAccountRepository(db)
+	ctx := context.Background()
+	for _, status := range []int{2, 1} {
+		if err := repo.ResourceStatusUpdate(ctx, schema.ResourceStatusUpdateArgs{ID: resource.ID.String(), Status: status}); err != nil {
+			t.Fatalf("update resource status to %d: %v", status, err)
+		}
+		var stored model.Resource
+		if err := db.First(&stored, "id = ?", resource.ID).Error; err != nil {
+			t.Fatalf("reload resource: %v", err)
+		}
+		if stored.Status != status {
+			t.Fatalf("resource status = %d, want %d", stored.Status, status)
+		}
+		if stored.Path != resource.Path || stored.Method != resource.Method {
+			t.Fatalf("resource route facts changed: %#v", stored)
+		}
+	}
+}
+
 func TestRoleDeleteRemovesOnlyTargetRoles(t *testing.T) {
 	db, err := database.NewDB(database.WithType("sqlite"), database.WithDBName(filepath.Join(t.TempDir(), "role-delete.db")))
 	if err != nil {

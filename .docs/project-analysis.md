@@ -65,7 +65,7 @@
 
 测试库存按Git可见且实际存在的 `*_test.go`、`*.test.ts`、`*.spec.ts` 文件统计并完整展开；门禁自身的Ruby回归由 `ruby scripts/doc-check-test.rb` 独立运行，不计入此Go/TypeScript库存。Domain Spec 中的验收方式不代表测试已经证明整个约束成立。
 
-- Test files discovered: 173
+- Test files discovered: 175
 
 <!-- test-inventory:start -->
 - `beacon/pkg/auth/jwtauth/auth_test.go`
@@ -184,7 +184,9 @@
 - `beacon/web/src/utils/csrf.test.ts`
 - `beacon/web/src/utils/monitorChart.test.ts`
 - `beacon/web/src/utils/monitorStale.test.ts`
+- `beacon/web/src/views/account/api/index.test.ts`
 - `beacon/web/src/views/account/role/components/CreateRole.test.ts`
+- `beacon/web/src/views/account/role/index.test.ts`
 - `beacon/web/src/views/account/user/components/DeleteUser.test.ts`
 - `beacon/web/src/views/container/commandWrappers.test.ts`
 - `beacon/web/src/views/container/components/BatchActionBar.test.ts`
@@ -245,7 +247,7 @@
 
 ### Domain Spec Evidence Notes
 
-逐条映射覆盖全部85个编号；仅记录下列断言范围，不把相关测试通过解释为整个约束已满足。
+逐条映射覆盖全部87个编号；仅记录下列断言范围，不把相关测试通过解释为整个约束已满足。
 覆盖状态分为「部分覆盖」与「待专项验收」；缺口列是尚须完成的行为验收。
 
 ### Evidence Backlink Table
@@ -259,6 +261,7 @@
 | IA005 | `beacon/service/prepare_test.go::TestInitAccountCreatesOnlyMandatoryChangeAdministrator`；`beacon/service/prepare_test.go::TestInitAccountMarksHistoricalDefaultForMandatoryChange` | 只创建管理员、强制改密及旧默认密码迁移 | 部分覆盖 | 完整升级安装链路待验收 |
 | IA006 | `beacon/service/prepare_test.go::TestInitAccountRejectsWeakBootstrapPassword`；`beacon/pkg/auth/password_test.go::TestValidatePassword`；`beacon/service/schema/account_test.go::TestPasswordUpdateArgsRejectsShortNewPassword` | 弱bootstrap密码、密码字符类别及更新长度边界 | 部分覆盖 | 完整密码更新HTTP回归与Unicode类别边界需专项验证 |
 | IA007 | `beacon/service/reset_admin_test.go::TestResetAdminPasswordGeneratesTemporaryPassword`；`beacon/service/reset_admin_test.go::TestResetAdminPasswordExplicitPassword`；`beacon/service/reset_admin_test.go::TestResetAdminPasswordRejectsWeakPassword`；`beacon/service/reset_admin_test.go::TestResetAdminPasswordMissingAdmin` | 临时/显式密码、bcrypt、强制改密、系统审计、弱密码不改原凭据与管理员缺失拒绝 | 部分覆盖 | 真实 CLI 在服务运行期间的数据库锁竞争与写失败场景需集成验收 |
+| IA008 | `beacon/service/account/service/account_test.go::TestAccountService_ResourceStatusUpdateSyncsCasbin`；`beacon/service/account/service/account_test.go::TestAccountService_ResourceStatusUpdateRejectsMissingAndProtectedResources`；`beacon/service/account/repository/account_test.go::TestResourceStatusUpdatePersistsStatus`；`beacon/service/prepare_test.go::TestInitAccountPreservesDisabledResourceAndOmitsCasbinPolicies`；`beacon/web/src/views/account/api/index.test.ts::toggles interface permission status and refreshes the list after success`；`beacon/web/src/views/account/api/index.test.ts::keeps the current status when the update fails` | 启停状态持久化、Casbin 策略移除与恢复、启动保留状态并跳过禁用资源、受保护资源拒绝与前端成功/失败状态 | 部分覆盖 | 真实浏览器与升级链路需端到端验收 |
 | RA001 | `beacon/web/src/views/account/user/components/DeleteUser.test.ts::submits the selected ids and refreshes only after deletion succeeds` | 传递选中ID且仅成功后刷新 | 部分覆盖 | 权限范围需API集成验证 |
 | RA002 | `beacon/service/account/service/account_test.go::TestAccountService_UserDeleteRejectsMissingTarget`；`beacon/service/schema/account_test.go::TestUserDeleteArgsRequiresExplicitUUIDTargets` | 无效输入与缺失目标拒绝 | 部分覆盖 | 持久化失败错误码需补集成场景 |
 | RA003 | `beacon/web/src/views/account/user/components/DeleteUser.test.ts::submits the selected ids and refreshes only after deletion succeeds` | 确认目标与请求ID一致 | 部分覆盖 | 多选及取消并发需端到端验证 |
@@ -404,7 +407,7 @@
 - Health status: determined by `task doc:check` for the current checkout
 - Checked targets: 34（`.docs` 14 + Domain Spec 4 + 设计意图 1 + AI 入口与索引 10 + 项目入口说明 5）
 - Domain specs audited: 4
-- Domain constraint IDs: 86（account IA 7 + RA 4、agent IU 9 + RU 13、container IC 7 + RC 2、monitoring I 31 + R 13）
+- Domain constraint IDs: 87（account IA 8 + RA 4、agent IU 9 + RU 13、container IC 7 + RC 2、monitoring I 31 + R 13）
 - Task Domain refs: 0
 - Orphan CLAUDE entries: 0
 

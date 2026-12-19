@@ -8,10 +8,12 @@ import (
 	"beacon/pkg/auth"
 	"beacon/pkg/errors"
 	"beacon/service/account/repository"
+	"beacon/service/model"
 	"beacon/service/schema"
 	"context"
 	"fmt"
 	"log/slog"
+	"strings"
 
 	"github.com/casbin/casbin/v2"
 	"github.com/google/wire"
@@ -34,6 +36,13 @@ type IAccountService interface {
 	RoleDelete(context.Context, schema.RoleDeleteArgs) error
 
 	ResourceQuery(context.Context, schema.ResourceQueryArgs) (schema.ResourceQueryReply, error)
+	ResourceStatusUpdate(context.Context, schema.ResourceStatusUpdateArgs) error
+}
+
+// 资源管理自身与查询会话所需的接口不能被禁用，否则管理员无法再进入接口管理恢复权限。
+var protectedResourcePermissionPrefixes = []string{"/api/v1/resource/"}
+var protectedResourcePermissionPaths = map[string]struct{}{
+	"/api/v1/auth/user_info": {},
 }
 
 type AccountService struct {
@@ -189,6 +198,9 @@ func (a *AccountService) RoleCreate(ctx context.Context, args schema.RoleCreateA
 		return err
 	}
 	for _, resource := range role.Resources {
+		if resource.Status != 1 {
+			continue
+		}
 		_, err := a.Enforcer.AddNamedPolicy("p", role.ID.String(), resource.Path, resource.Method)
 		if err != nil {
 			return err
@@ -216,6 +228,9 @@ func (a *AccountService) RoleUpdate(ctx context.Context, args schema.RoleUpdateA
 		}
 	}
 	for _, resource := range role.Resources {
+		if resource.Status != 1 {
+			continue
+		}
 		_, err := a.Enforcer.AddNamedPolicy("p", role.ID.String(), resource.Path, resource.Method)
 		if err != nil {
 			return err
@@ -242,6 +257,78 @@ func (a *AccountService) RoleDelete(ctx context.Context, args schema.RoleDeleteA
 			if err != nil {
 				return err
 			}
+		}
+	}
+	return nil
+}
+
+func (a *AccountService) ResourceStatusUpdate(ctx context.Context, args schema.ResourceStatusUpdateArgs) error {
+	resources, err := a.AccountRepository.ResourceQuery(ctx, schema.ResourceQueryArgs{ID: args.ID})
+	if err != nil {
+		return err
+	}
+	if len(resources) == 0 {
+		return gorm.ErrRecordNotFound
+	}
+	resource := resources[0]
+	if resource.Status == args.Status {
+		return nil
+	}
+	if args.Status == 2 && isProtectedResourcePermission(resource.Path) {
+		return errors.New400Error("资源管理接口不可禁用")
+	}
+	roles, err := a.AccountRepository.RoleQuery(ctx, schema.RoleQueryArgs{})
+	if err != nil {
+		return err
+	}
+	if err := a.AccountRepository.ResourceStatusUpdate(ctx, args); err != nil {
+		return err
+	}
+	if err := a.syncResourcePolicies(roles, resource, args.Status); err != nil {
+		if rollbackErr := a.AccountRepository.ResourceStatusUpdate(ctx, schema.ResourceStatusUpdateArgs{
+			ID:     args.ID,
+			Status: resource.Status,
+		}); rollbackErr != nil {
+			slog.Error("rollback resource status failed", "resource_id", args.ID, "error", rollbackErr)
+		}
+		return err
+	}
+	return nil
+}
+
+func isProtectedResourcePermission(path string) bool {
+	if _, ok := protectedResourcePermissionPaths[path]; ok {
+		return true
+	}
+	for _, prefix := range protectedResourcePermissionPrefixes {
+		if strings.HasPrefix(path, prefix) {
+			return true
+		}
+	}
+	return false
+}
+
+// 资源启停后只同步该资源的路径与方法策略：禁用移除全部角色策略，启用按现有角色关联恢复。
+func (a *AccountService) syncResourcePolicies(roles model.Roles, resource *model.Resource, status int) error {
+	for _, role := range roles {
+		linked := false
+		for _, assigned := range role.Resources {
+			if assigned.ID == resource.ID {
+				linked = true
+				break
+			}
+		}
+		if !linked {
+			continue
+		}
+		if status == 2 {
+			if _, err := a.Enforcer.RemoveNamedPolicy("p", role.ID.String(), resource.Path, resource.Method); err != nil {
+				return err
+			}
+			continue
+		}
+		if _, err := a.Enforcer.AddNamedPolicy("p", role.ID.String(), resource.Path, resource.Method); err != nil {
+			return err
 		}
 	}
 	return nil

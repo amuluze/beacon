@@ -90,3 +90,8 @@ export interface ResourceQueryResult {
     page: number
     size: number
 }
+
+export interface ResourceStatusUpdateArgs {
+    id: string
+    status: number
+}

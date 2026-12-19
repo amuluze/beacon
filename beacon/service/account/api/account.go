@@ -167,3 +167,18 @@ func (a *AccountAPI) ResourceQuery(ctx *fiber.Ctx) error {
 	}
 	return fiberx.Success(ctx, res)
 }
+
+func (a *AccountAPI) ResourceStatusUpdate(ctx *fiber.Ctx) error {
+	c := ctx.UserContext()
+	var args schema.ResourceStatusUpdateArgs
+	if err := fiberx.ParseBody(ctx, &args); err != nil {
+		return fiberx.Failure(ctx, errors.New400Error(err.Error()))
+	}
+	if err := validatex.ValidateStruct(&args); err != nil {
+		return fiberx.Failure(ctx, errors.New400Error(err.Error()))
+	}
+	if err := a.AccountService.ResourceStatusUpdate(c, args); err != nil {
+		return fiberx.Failure(ctx, fiberx.ServiceError(err))
+	}
+	return fiberx.NoContent(ctx)
+}

@@ -5,7 +5,7 @@
  */
 
 import request from '@/api'
-import type { ResourceQueryResult, RoleCreateArgs, RoleDeleteArgs, RoleQueryResult, RoleUpdateArgs, UserCreateArgs, UserDeleteArgs, UserQueryResult, UserUpdateArgs } from '@/interface/account'
+import type { ResourceQueryResult, ResourceStatusUpdateArgs, RoleCreateArgs, RoleDeleteArgs, RoleQueryResult, RoleUpdateArgs, UserCreateArgs, UserDeleteArgs, UserQueryResult, UserUpdateArgs } from '@/interface/account'
 
 export async function queryUser() {
     return request.get<UserQueryResult>('/api/v1/user/user_query', {})
@@ -41,4 +41,8 @@ export async function deleteRole(params: RoleDeleteArgs) {
 
 export async function queryResource() {
     return request.get<ResourceQueryResult>('/api/v1/resource/resource_query', {})
+}
+
+export async function updateResourceStatus(params: ResourceStatusUpdateArgs) {
+    return request.post('/api/v1/resource/resource_status_update', params)
 }

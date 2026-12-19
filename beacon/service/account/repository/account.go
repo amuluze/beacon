@@ -36,6 +36,7 @@ type IAccountRepository interface {
 
 	ResourceQuery(context.Context, schema.ResourceQueryArgs) (model.Resources, error)
 	ResourceCount(context.Context) (int64, error)
+	ResourceStatusUpdate(context.Context, schema.ResourceStatusUpdateArgs) error
 }
 
 type AccountRepository struct {
@@ -279,4 +280,8 @@ func (a *AccountRepository) ResourceCount(ctx context.Context) (int64, error) {
 		return 0, err
 	}
 	return count, nil
+}
+
+func (a *AccountRepository) ResourceStatusUpdate(ctx context.Context, args schema.ResourceStatusUpdateArgs) error {
+	return a.DB.Model(&model.Resource{}).Where("id = ?", args.ID).Update("status", args.Status).Error
 }

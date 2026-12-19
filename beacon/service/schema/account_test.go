@@ -66,6 +66,28 @@ func TestRequiredScalarContractSamples(t *testing.T) {
 	}
 }
 
+func TestResourceStatusUpdateArgsValidation(t *testing.T) {
+	const validID = "019f8dbc-8781-7af3-bf49-e7fafa912e87"
+	for _, tc := range []struct {
+		name  string
+		args  ResourceStatusUpdateArgs
+		valid bool
+	}{
+		{"enable", ResourceStatusUpdateArgs{ID: validID, Status: 1}, true},
+		{"disable", ResourceStatusUpdateArgs{ID: validID, Status: 2}, true},
+		{"missing id", ResourceStatusUpdateArgs{Status: 1}, false},
+		{"invalid id", ResourceStatusUpdateArgs{ID: "resource-1", Status: 1}, false},
+		{"zero status", ResourceStatusUpdateArgs{ID: validID, Status: 0}, false},
+		{"unknown status", ResourceStatusUpdateArgs{ID: validID, Status: 3}, false},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			if err := validatex.ValidateStruct(&tc.args); (err == nil) != tc.valid {
+				t.Fatalf("ValidateStruct() error = %v, valid %v", err, tc.valid)
+			}
+		})
+	}
+}
+
 func TestAccountStatusValidation(t *testing.T) {
 	for _, status := range []int{-1, 0, 1, 2, 3} {
 		for _, tc := range []struct {

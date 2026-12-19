@@ -196,4 +196,57 @@ describe('probe management', () => {
         const toggle = wrapper.findComponent({ name: 'ElSwitch' })
         await vi.waitFor(() => expect(toggle.props('disabled')).toBe(true))
     })
+
+    it('paginates filtered probes in pages of ten', async () => {
+        mocks.queryAgentList.mockResolvedValue({
+            data: Array.from({ length: 12 }, (_, index) => ({
+                agent_id: `agent-${index + 1}`,
+                hostname: `node-${String(index + 1).padStart(2, '0')}`,
+                version: 'v3.0.15',
+                os: 'linux',
+                arch: 'amd64',
+                status: 'online',
+            })),
+        })
+
+        const wrapper = mountProbe()
+        await vi.waitFor(() => expect(wrapper.findComponent({ name: 'ElTable' }).props('data')).toHaveLength(10))
+
+        const pagination = wrapper.findComponent({ name: 'ElPagination' })
+        expect(pagination.props('total')).toBe(12)
+
+        pagination.vm.$emit('current-change', 2)
+        await nextTick()
+
+        const table = wrapper.findComponent({ name: 'ElTable' })
+        expect(table.props('data')).toHaveLength(2)
+        expect(table.props('data').map((item: { hostname: string }) => item.hostname)).toEqual(['node-11', 'node-12'])
+    })
+
+    it('returns to the first page when the filter result changes', async () => {
+        mocks.queryAgentList.mockResolvedValue({
+            data: Array.from({ length: 12 }, (_, index) => ({
+                agent_id: `agent-${index + 1}`,
+                hostname: `node-${String(index + 1).padStart(2, '0')}`,
+                version: 'v3.0.15',
+                os: 'linux',
+                arch: 'amd64',
+                status: 'online',
+            })),
+        })
+
+        const wrapper = mountProbe()
+        await vi.waitFor(() => expect(wrapper.findComponent({ name: 'ElTable' }).props('data')).toHaveLength(10))
+
+        wrapper.findComponent({ name: 'ElPagination' }).vm.$emit('current-change', 2)
+        await nextTick()
+
+        wrapper.findComponent({ name: 'ElInput' }).vm.$emit('update:modelValue', 'node-12')
+        await nextTick()
+
+        const table = wrapper.findComponent({ name: 'ElTable' })
+        expect(table.props('data')).toHaveLength(1)
+        expect(table.props('data')[0].hostname).toBe('node-12')
+        expect(wrapper.findComponent({ name: 'ElPagination' }).props('currentPage')).toBe(1)
+    })
 })

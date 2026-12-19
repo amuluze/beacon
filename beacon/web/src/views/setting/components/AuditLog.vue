@@ -40,7 +40,7 @@ onMounted(loadAudit)
 </script>
 
 <template>
-    <div class="audit-log">
+    <div class="am-setting-list">
         <el-table
             v-loading="loading"
             :data="rows"
@@ -54,7 +54,7 @@ onMounted(loadAudit)
             <el-table-column prop="operate" :label="$t('audit.operate')" min-width="280" show-overflow-tooltip />
             <el-table-column prop="created" :label="$t('audit.operateTime')" width="220" />
         </el-table>
-        <div class="audit-log__pagination">
+        <div class="am-setting-list__pagination">
             <el-pagination
                 v-model:current-page="page"
                 :page-size="size"
@@ -67,17 +67,3 @@ onMounted(loadAudit)
         </div>
     </div>
 </template>
-
-<style scoped lang="scss">
-.audit-log {
-  display: flex;
-  flex-direction: column;
-  gap: var(--am-spacing-md);
-}
-
-.audit-log__pagination {
-  display: flex;
-  justify-content: flex-end;
-  overflow-x: auto;
-}
-</style>

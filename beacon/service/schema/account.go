@@ -104,3 +104,8 @@ type ResourceQueryReply struct {
 	Data  []Resource `json:"data"`
 	Total int        `json:"total"`
 }
+
+type ResourceStatusUpdateArgs struct {
+	ID     string `json:"id" validate:"required,uuid"`
+	Status int    `json:"status" validate:"required,oneof=1 2" description:"状态：1启用，2禁用"`
+}

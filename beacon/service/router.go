@@ -298,6 +298,7 @@ func (a *Router) registerAccountRoutes(v1 fiber.Router) {
 
 	gResource := v1.Group("resource")
 	gResource.Get("/resource_query", a.accountAPI.ResourceQuery).Name("查询资源")
+	gResource.Post("/resource_status_update", a.accountAPI.ResourceStatusUpdate).Name("更新资源状态")
 }
 
 func (a *Router) registerAgentListRoute(v1 fiber.Router) {

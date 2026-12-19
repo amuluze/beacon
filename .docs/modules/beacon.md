@@ -171,6 +171,7 @@
 - Collia 自动更新由两级开关叠加：部署级门禁 `AgentUpdate.Enable` 加数据库开关 `s_agent_setting`（记录缺失视为开启，即默认开启）。管理员经 `GET/POST /api/v1/agent/update_setting` 读取/修改控制台开关，`Schedule` 在 Agent 注册时读取该值；`deployment_enabled=false` 时开关不生效，且手动 `POST /api/v1/agent/upgrade` 不受控制台开关影响。
 - Collia 自动更新使用单 Agent 执行集合、全局并发槽和失败冷却；管理员专属 `POST /api/v1/agent/upgrade` 可绕过冷却手动重试。开始审计写入失败时不执行 RPC，开始/成功/失败记录均使用 `system` 用户并携带 Agent ID；Agent 状态不复用为更新进度。
 - 用户删除 API 要求 1–32 个格式有效的明确 UUID；Service 会在持久化前确认全部目标存在，删除成功后同步移除对应 Casbin grouping policy，不存在目标返回 not found。
+- 接口权限（资源）支持 `POST /api/v1/resource/resource_status_update` 启停（`1` 启用、`2` 禁用）：禁用立即移除该路径/方法在全部角色上的 Casbin `p` 策略，启用按现有角色关联恢复；角色创建/更新与启动 `InitCasbinRules` 均跳过已禁用资源，启动路由同步保留既有启停状态。`/api/v1/resource/` 与 `/api/v1/auth/user_info` 禁止禁用，避免管理员丢失接口管理恢复入口；目标不存在返回 not found。
 - Server 启动在事务中维护 `cpu`、`memory`、`disk` 各一条活动阈值：旧 `mem` 按最早记录迁移并保留用户值，同类型重复记录软删除，缺失类型才创建默认值。阈值更新按 `id + canonical type` 定位且不允许修改类型，零值会真实写入，目标不存在返回 not found。
 - 容器创建的可选 Docker 网络 ID 接受 1–64 字符；该字段按 Docker Engine 可解析标识处理，不假设 Collia 上报值为固定长度 UUID。
 - 容器指标历史按批次追加以支持趋势查询；容器管理列表、总数和镜像占用数只读取目标 Agent 的最新容器批次，包含未发布端口的容器，并排除已从最新批次消失的历史容器。
