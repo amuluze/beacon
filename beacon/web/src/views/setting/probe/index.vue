@@ -218,7 +218,7 @@ function openUpgrade(row: AgentInfo) {
             max-height="360px"
             border
         >
-            <el-table-column prop="hostname" :label="$t('probe.columnName')" min-width="380">
+            <el-table-column prop="hostname" :label="$t('probe.columnName')" min-width="320">
                 <template #default="scope">
                     <div class="am-probe__name">
                         {{ scope.row.hostname || scope.row.agent_id }}
@@ -228,7 +228,7 @@ function openUpgrade(row: AgentInfo) {
                     </div>
                 </template>
             </el-table-column>
-            <el-table-column prop="status" :label="$t('probe.columnStatus')" width="160">
+            <el-table-column prop="status" :label="$t('probe.columnStatus')" min-width="140">
                 <template #default="scope">
                     <el-tag v-if="scope.row.status === 'online'" type="success">
                         {{ $t('probe.online') }}
@@ -238,7 +238,7 @@ function openUpgrade(row: AgentInfo) {
                     </el-tag>
                 </template>
             </el-table-column>
-            <el-table-column prop="version" :label="$t('probe.columnVersion')" width="260">
+            <el-table-column prop="version" :label="$t('probe.columnVersion')" min-width="240">
                 <template #default="scope">
                     <div class="am-probe__version-cell">
                         <span class="am-probe__version">{{ scope.row.version || '-' }}</span>
@@ -251,7 +251,7 @@ function openUpgrade(row: AgentInfo) {
                     </div>
                 </template>
             </el-table-column>
-            <el-table-column :label="$t('probe.columnAction')" width="160" fixed="right">
+            <el-table-column :label="$t('probe.columnAction')" min-width="170" fixed="right">
                 <template #default="scope">
                     <el-button
                         v-if="isAdmin"
