@@ -19,7 +19,7 @@ function changeLanguage(lang: string) {
 
 <template>
     <el-dropdown trigger="click" @command="changeLanguage">
-        <button class="am-topbar-action" type="button" aria-label="切换语言">
+        <button class="am-topbar-action" type="button" :aria-label="i18n.t('login.language')">
             <svg-icon size="14px" icon-class="language" />
         </button>
         <template #dropdown>

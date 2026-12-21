@@ -35,10 +35,10 @@ const loading = shallowRef(false)
 const { t } = useI18n()
 
 const rules: FormRules = {
-  server: [{ required: true, message: '请输入邮箱服务器地址', trigger: 'blur' }],
-  port: [{ required: true, message: '请输入邮箱服务器端口', trigger: 'blur' }],
-  sender: [{ required: true, message: '请输入发信邮箱账号', trigger: 'blur' }],
-  password: [{ required: true, message: '请输入发信邮箱密码', trigger: 'blur' }],
+  server: [{ required: true, message: t('setting.mailServerHostRequired'), trigger: 'blur' }],
+  port: [{ required: true, message: t('setting.mailServerPortRequired'), trigger: 'blur' }],
+  sender: [{ required: true, message: t('setting.mailServerAccountRequired'), trigger: 'blur' }],
+  password: [{ required: true, message: t('setting.mailServerPasswordRequired'), trigger: 'blur' }],
 }
 
 async function submit() {
@@ -57,7 +57,7 @@ async function submit() {
         receiver: form.receiver,
       }
       await createMail(params)
-      info('邮件设置创建成功')
+      info(t('setting.mailSettingCreated'))
     }
     else {
       const params: MailUpdateArgs = {
@@ -69,7 +69,7 @@ async function submit() {
         receiver: form.receiver,
       }
       await updateMail(params)
-      info('邮件设置更新成功')
+      info(t('setting.mailSettingUpdated'))
     }
     emit('saved', structuredClone(toRaw(form)))
     dialogVisible.value = false

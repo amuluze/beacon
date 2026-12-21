@@ -2,6 +2,8 @@
 import { createContainer, queryImages, queryNetworks } from '@/api/container'
 import DialogHeader from '@/components/DialogHeader/index.vue'
 import { error, success } from '@/components/Message/message'
+import { useBackendLabel } from '@/composables/useBackendLabel'
+import { extractBackendError } from '@/utils/backendError'
 import type { Image, Network } from '@/interface/container'
 import {
   emptyContainerForm,
@@ -33,6 +35,7 @@ const drawerVisible = computed({
 })
 
 const { t } = useI18n()
+const backendLabel = useBackendLabel()
 const formRef = ref<FormInstance>()
 const form = reactive(emptyContainerForm())
 const images = ref<Image[]>([])
@@ -40,9 +43,9 @@ const networks = ref<Network[]>([])
 const loading = shallowRef(false)
 
 const rules: FormRules = {
-  containerName: [{ required: true, message: '请输入容器名称', trigger: 'blur' }],
-  imageName: [{ required: true, message: '请选择镜像', trigger: 'change' }],
-  networkName: [{ required: true, message: '请选择网络', trigger: 'change' }],
+  containerName: [{ required: true, message: t('container.containerNameRequired'), trigger: 'blur' }],
+  imageName: [{ required: true, message: t('container.imageRequired'), trigger: 'change' }],
+  networkName: [{ required: true, message: t('container.networkRequired'), trigger: 'change' }],
 }
 
 async function loadOptions() {
@@ -57,7 +60,7 @@ async function loadOptions() {
 async function submit() {
   const valid = await formRef.value?.validate().catch(() => false)
   if (!valid) {
-    error('请检查表单')
+    error(t('container.formInvalid'))
     return
   }
 
@@ -65,12 +68,12 @@ async function submit() {
   try {
     const network = networks.value.find(item => item.name === form.networkName)
     await createContainer(serializeContainerCreate(form, network && { id: network.id, driver: network.driver }))
-    success('容器创建成功')
+    success(t('container.containerCreateSuccess'))
     drawerVisible.value = false
     await props.update?.()
   }
   catch (cause) {
-    error(cause instanceof Error ? cause.message : String(cause))
+    error(backendLabel(extractBackendError(cause)))
   }
   finally {
     loading.value = false
@@ -107,7 +110,7 @@ onMounted(() => {
                 </el-select>
             </el-form-item>
             <el-form-item :label="t('container.containerPort')">
-                <el-input v-model="form.ports" type="textarea" :rows="2" placeholder="8080:80（每行一条）" />
+                <el-input v-model="form.ports" type="textarea" :rows="2" :placeholder="t('container.lineByLinePorts')" />
             </el-form-item>
             <el-form-item :label="t('container.restartPolicy')">
                 <el-select v-model="form.restartPolicy">
@@ -115,13 +118,13 @@ onMounted(() => {
                 </el-select>
             </el-form-item>
             <el-form-item :label="t('container.environment')">
-                <el-input v-model="form.environments" type="textarea" :rows="3" placeholder="KEY=value（每行一条）" />
+                <el-input v-model="form.environments" type="textarea" :rows="3" :placeholder="t('container.lineByLineEnv')" />
             </el-form-item>
             <el-form-item :label="t('container.volume')">
-                <el-input v-model="form.volumes" type="textarea" :rows="3" placeholder="/host:/container（每行一条）" />
+                <el-input v-model="form.volumes" type="textarea" :rows="3" :placeholder="t('container.lineByLineVolume')" />
             </el-form-item>
             <el-form-item :label="t('container.tag')">
-                <el-input v-model="form.labels" type="textarea" :rows="3" placeholder="key=value（每行一条）" />
+                <el-input v-model="form.labels" type="textarea" :rows="3" :placeholder="t('container.lineByLineLabels')" />
             </el-form-item>
         </el-form>
         <template #footer>

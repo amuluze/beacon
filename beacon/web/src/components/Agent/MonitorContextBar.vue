@@ -36,7 +36,7 @@ const updatedAt = computed(() => (props.lastUpdated ? dayjs(props.lastUpdated).f
         <span class="am-monitor-context__sep">·</span>
         <span class="am-monitor-context__time">{{ t('monitor.lastUpdated', { time: updatedAt }) }}</span>
         <span class="am-monitor-context__sep">·</span>
-        <span class="am-monitor-context__density-label">{{ t('monitor.timeDensity') }}：</span>
+        <span class="am-monitor-context__density-label">{{ t('monitor.timeDensityLabel') }}</span>
         <el-select
             :model-value="density"
             size="small"

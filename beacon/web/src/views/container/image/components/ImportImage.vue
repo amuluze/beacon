@@ -32,6 +32,7 @@ const dialogVisible = computed<boolean>({
 })
 
 // 导入镜像：先选择文件，再由弹层底部的「导入」触发上传（稿面 Import Image Modal）。
+const { t } = useI18n()
 const store = useStore()
 const uploadRef = ref<UploadInstance>()
 const selectedFile = ref<UploadFile | null>(null)
@@ -75,7 +76,7 @@ function submitImport() {
 }
 
 function onSuccess() {
-  success('导入成功')
+  success(t('image.importSuccess'))
   imageImportLoading.value = false
   selectedFile.value = null
   dialogVisible.value = false
@@ -85,7 +86,6 @@ function onSuccess() {
 function onError() {
   imageImportLoading.value = false
 }
-const { t } = useI18n()
 </script>
 
 <template>

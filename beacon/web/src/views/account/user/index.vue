@@ -2,6 +2,8 @@
 import { queryUser } from '@/api/account'
 import type { User } from '@/interface/account'
 import type { TableInstance } from 'element-plus'
+import { useI18n } from 'vue-i18n'
+import { useBackendLabel } from '@/composables/useBackendLabel'
 
 import useCommandComponent from '@/hooks/useCommandComponent.ts'
 import AddUser from '@/views/account/user/components/AddUser.vue'
@@ -12,6 +14,8 @@ import { useTable } from '@/hooks/useTable.ts'
 
 const props = defineProps<{ createTicket?: number }>()
 
+const { t } = useI18n()
+const backendLabel = useBackendLabel()
 const tableRef = ref<TableInstance>()
 const tableSelection = ref<User[]>([])
 
@@ -59,37 +63,37 @@ watch(() => props.createTicket, (ticket) => {
             @selection-change="handleSelectionChange"
         >
             <el-table-column type="selection" :selectable="selectable" width="44" />
-            <el-table-column prop="username" label="用户名" width="160" class-name="am-cell-strong" />
-            <el-table-column prop="role" label="角色" min-width="260">
+            <el-table-column prop="username" :label="t('account.userName')" width="160" class-name="am-cell-strong" />
+            <el-table-column prop="role" :label="t('account.role')" min-width="260">
                 <template #default="scope">
                     <div v-if="scope.row.roles?.length" class="am-user-roles">
                         <el-tag v-for="(item, index) in scope.row.roles" :key="index">
-                            {{ item.name }}
+                            {{ backendLabel(item.name) }}
                         </el-tag>
                     </div>
                     <span v-else class="am-cell-muted">—</span>
                 </template>
             </el-table-column>
-            <el-table-column prop="status" label="状态" width="120" sortable>
+            <el-table-column prop="status" :label="t('account.status')" width="120" sortable>
                 <template #default="scope">
                     <el-tag v-if="scope.row.status === 1" type="success">
-                        正常
+                        {{ t('account.statusEnabled') }}
                     </el-tag>
                     <el-tag v-else type="danger">
-                        禁用
+                        {{ t('account.statusDisabled') }}
                     </el-tag>
                 </template>
             </el-table-column>
-            <el-table-column prop="created_at" label="创建时间" width="200" sortable class-name="am-cell-mono" />
-            <el-table-column label="操作" width="220" fixed="right">
+            <el-table-column prop="created_at" :label="t('account.createTime')" width="200" sortable class-name="am-cell-mono" />
+            <el-table-column :label="t('account.operate')" width="220" fixed="right">
                 <template #default="scope">
                     <el-button type="primary" size="small" text :disabled="enableEdit(scope.row as any)" @click="editUser({ title: 'account.editAccount', entity: scope.row as any, update: search })">
                         <svg-icon icon-class="edit" />
-                        编辑
+                        {{ t('account.edit') }}
                     </el-button>
                     <el-button type="danger" size="small" text :disabled="enableEdit(scope.row as any)" @click="deleteUser({ title: 'account.deleteAccount', ids: [(scope.row as any).id], update: search })">
                         <svg-icon icon-class="delete" />
-                        删除
+                        {{ t('account.delete') }}
                     </el-button>
                 </template>
             </el-table-column>

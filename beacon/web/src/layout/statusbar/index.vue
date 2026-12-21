@@ -5,8 +5,10 @@ import { queryDockerInfo } from '@/api/container'
 import { queryHostInfo } from '@/api/host'
 import { querySystemVersion } from '@/api/system'
 import { useAgentSelection } from '@/hooks/useAgentSelection'
+import { useI18n } from 'vue-i18n'
 
 const { agentList, selectedAgentID, ensureSelectedAgent } = useAgentSelection({ immediate: false })
+const { t } = useI18n()
 
 const hostInfo = shallowRef<HostInfo>()
 const dockerInfo = shallowRef<DockerInfo>()
@@ -17,9 +19,9 @@ const loading = shallowRef(false)
 const selectedAgent = computed(() => agentList.value.find(item => item.agent_id === selectedAgentID.value))
 
 const hostItems = computed(() => [
-  { label: '主机', value: hostInfo.value?.hostname || selectedAgent.value?.hostname || '-' },
-  { label: '系统', value: hostInfo.value?.platform_version || selectedAgent.value?.os || '-' },
-  { label: '内核', value: hostInfo.value?.kernel_version || '-' },
+  { label: t('statusbar.host'), value: hostInfo.value?.hostname || selectedAgent.value?.hostname || '-' },
+  { label: t('statusbar.system'), value: hostInfo.value?.platform_version || selectedAgent.value?.os || '-' },
+  { label: t('statusbar.kernel'), value: hostInfo.value?.kernel_version || '-' },
   { label: 'OS', value: hostInfo.value ? `${hostInfo.value.os}/${hostInfo.value.kernel_arch}` : selectedAgent.value ? `${selectedAgent.value.os}/${selectedAgent.value.arch}` : '-' },
 ])
 
@@ -72,7 +74,7 @@ watch(selectedAgentID, () => {
         </div>
 
         <div class="am-statusbar__uptime">
-            <span class="am-statusbar__label">运行时间</span>
+            <span class="am-statusbar__label">{{ t('statusbar.uptime') }}</span>
             <span class="am-statusbar__value">{{ hostInfo?.uptime || '-' }}</span>
         </div>
 

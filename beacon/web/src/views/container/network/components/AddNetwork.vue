@@ -75,7 +75,7 @@ async function confirmCreateNetwork(formEl: FormInstance | undefined) {
     return
   await formEl?.validate((valid) => {
     if (!valid) {
-      error('请检查输入')
+      error(t('network.formInvalid'))
     }
     else {
       createNetworkLoading.value = true
@@ -97,7 +97,7 @@ async function confirmCreateNetwork(formEl: FormInstance | undefined) {
         .then(() => {
           createNetworkLoading.value = false
           dialogVisible.value = false
-          success('创建成功')
+          success(t('network.createSuccess'))
           props.update && props.update()
         })
         .catch((err) => {

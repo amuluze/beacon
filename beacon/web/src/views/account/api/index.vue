@@ -5,10 +5,12 @@ import { useTable } from '@/hooks/useTable.ts'
 import type { Resource } from '@/interface/account'
 import type { TableInstance } from 'element-plus'
 import { useI18n } from 'vue-i18n'
+import { useBackendLabel } from '@/composables/useBackendLabel'
 
 const tableRef = ref<TableInstance>()
 const { tableData, loading, search } = useTable(queryResource, {}, false)
 const { t } = useI18n()
+const backendLabel = useBackendLabel()
 const updatingId = ref('')
 
 async function toggleStatus(resource: Resource) {
@@ -44,18 +46,22 @@ onMounted(async () => {
             :header-cell-style="{ height: '44px', fontSize: '13px', fontWeight: '600', color: 'var(--am-foreground-primary)', background: 'var(--am-surface-secondary)' }"
             border
         >
-            <el-table-column prop="name" label="接口名称" width="180" show-overflow-tooltip />
+            <el-table-column prop="name" :label="t('account.interfaceName')" width="180" show-overflow-tooltip>
+                <template #default="scope">
+                    {{ backendLabel(scope.row.name) }}
+                </template>
+            </el-table-column>
             <el-table-column prop="path" label="URL" min-width="420" show-overflow-tooltip>
                 <template #default="scope">
                     <span class="am-api-path">{{ scope.row.path }}</span>
                 </template>
             </el-table-column>
-            <el-table-column prop="method" label="请求方式" width="140" sortable>
+            <el-table-column prop="method" :label="t('account.method')" width="140" sortable>
                 <template #default="scope">
                     <span class="am-api-method">{{ scope.row.method }}</span>
                 </template>
             </el-table-column>
-            <el-table-column prop="status" label="状态" width="140" sortable>
+            <el-table-column prop="status" :label="t('account.status')" width="140" sortable>
                 <template #default="scope">
                     <el-tag v-if="scope.row.status === 1" type="success">
                         {{ t('account.enable') }}

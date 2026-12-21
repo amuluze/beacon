@@ -1,7 +1,18 @@
 import { mount } from '@vue/test-utils'
-import { describe, expect, it } from 'vitest'
+import { describe, expect, it, vi } from 'vitest'
 
 import MonitorStalePanel from './MonitorStalePanel.vue'
+
+vi.mock('vue-i18n', async () => {
+    const { default: zh } = await import('@/languages/modules/zh')
+    const t = (key: string, params?: Record<string, unknown>) => {
+        const value = key.split('.').reduce<any>((acc, part) => acc?.[part], zh)
+        if (typeof value !== 'string')
+            return key
+        return params ? value.replace(/\{(\w+)\}/g, (_, name) => String(params[name] ?? '')) : value
+    }
+    return { useI18n: () => ({ t }) }
+})
 
 const now = Math.floor(Date.now() / 1000)
 

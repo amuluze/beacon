@@ -45,7 +45,7 @@ describe('monitor context bar', () => {
 
         expect(wrapper.find('.am-monitor-context__live').text()).toBe('monitor.realtime')
         expect(wrapper.find('.am-monitor-context__time').text()).toBe('monitor.lastUpdated(-)')
-        expect(wrapper.find('.am-monitor-context__density-label').text()).toBe('monitor.timeDensity：')
+        expect(wrapper.find('.am-monitor-context__density-label').text()).toBe('monitor.timeDensityLabel')
     })
 
     it('formats the last updated time as HH:mm:ss', () => {

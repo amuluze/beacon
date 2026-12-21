@@ -6,6 +6,7 @@ import useCommandComponent from '@/hooks/useCommandComponent.ts'
 import { useTable } from '@/hooks/useTable.ts'
 import CreateRole from '@/views/account/role/components/CreateRole.vue'
 import { useI18n } from 'vue-i18n'
+import { useBackendLabel } from '@/composables/useBackendLabel'
 
 const props = defineProps<{ createTicket?: number }>()
 
@@ -75,6 +76,7 @@ onMounted(async () => {
   await search()
 })
 const { t } = useI18n()
+const backendLabel = useBackendLabel()
 
 const createRole = useCommandComponent(CreateRole)
 
@@ -96,8 +98,12 @@ watch(() => props.createTicket, (ticket) => {
             :header-cell-style="{ height: '44px', fontSize: '13px', fontWeight: '600', color: 'var(--am-foreground-primary)', background: 'var(--am-surface-secondary)' }"
             border
         >
-            <el-table-column prop="name" label="角色名" width="160" class-name="am-cell-strong" />
-            <el-table-column prop="resource_ids" label="权限" min-width="520">
+            <el-table-column prop="name" :label="t('account.roleName')" width="160" class-name="am-cell-strong">
+                <template #default="scope">
+                    {{ backendLabel(scope.row.name) }}
+                </template>
+            </el-table-column>
+            <el-table-column prop="resource_ids" :label="t('account.permission')" min-width="520">
                 <template #default="scope">
                     <div class="am-role-permission">
                         <div class="am-role-permission__bar">
@@ -130,14 +136,14 @@ watch(() => props.createTicket, (ticket) => {
                         >
                             <template #default="{ data }">
                                 <span :class="data.children ? 'am-role-tree__group' : 'am-role-tree__item'">
-                                    {{ data.children ? data.label : `· ${data.label}` }}
+                                    {{ data.children ? backendLabel(data.label) : `· ${backendLabel(data.label)}` }}
                                 </span>
                             </template>
                         </el-tree>
                     </div>
                 </template>
             </el-table-column>
-            <el-table-column prop="status" label="状态" width="140" sortable>
+            <el-table-column prop="status" :label="t('account.status')" width="140" sortable>
                 <template #default="scope">
                     <el-tag v-if="scope.row.status === 1" type="success">
                         {{ t('account.enable') }}
@@ -147,7 +153,7 @@ watch(() => props.createTicket, (ticket) => {
                     </el-tag>
                 </template>
             </el-table-column>
-            <el-table-column prop="created_at" label="创建时间" width="200" sortable class-name="am-cell-mono" />
+            <el-table-column prop="created_at" :label="t('account.createTime')" width="200" sortable class-name="am-cell-mono" />
         </el-table>
     </div>
 </template>

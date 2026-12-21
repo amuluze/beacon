@@ -128,7 +128,7 @@ describe('api/index response interceptor', () => {
         await loadRequest()
 
         await expect(responseErrHandlers[0](new Error('Network Error'))).rejects.toBeTruthy()
-        expect(warning).toHaveBeenCalledWith('网络异常，请检查连接后重试')
+        expect(warning).toHaveBeenCalledWith('Network error. Check your connection and try again.')
         expect(stubStore.user.clearSession).not.toHaveBeenCalled()
     })
 

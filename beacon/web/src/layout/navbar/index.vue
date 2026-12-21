@@ -58,12 +58,12 @@ function goRoute(item: RouteRecordRaw): void {
 
 <template>
     <header class="am-navbar">
-        <button class="am-navbar__brand" type="button" aria-label="Beacon 首页" @click="router.push('/monitor')">
+        <button class="am-navbar__brand" type="button" :aria-label="t('common.home')" @click="router.push('/monitor')">
             <img class="am-navbar__brand-mark" src="/beacon.svg" alt="" aria-hidden="true" />
             <span class="am-navbar__brand-text">Beacon</span>
         </button>
 
-        <nav class="am-navbar__menu" aria-label="Primary">
+        <nav class="am-navbar__menu" :aria-label="t('common.primaryNavigation')">
             <button
                 v-for="item in visibleRoutes"
                 :key="String(item.name)"

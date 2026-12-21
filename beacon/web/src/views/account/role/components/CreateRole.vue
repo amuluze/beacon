@@ -5,6 +5,7 @@ import { success } from '@/components/Message/message'
 import type { FormInstance, FormRules } from 'element-plus'
 import type { Resource } from '@/interface/account.ts'
 import { useI18n } from 'vue-i18n'
+import { useBackendLabel } from '@/composables/useBackendLabel'
 import IconShieldPlus from '~icons/lucide/shield-plus'
 
 const props = defineProps<{
@@ -19,6 +20,7 @@ const emits = defineEmits<{
 }>()
 
 const { t } = useI18n()
+const backendLabel = useBackendLabel()
 
 const dialogVisible = computed<boolean>({
   get() {
@@ -157,7 +159,7 @@ onMounted(() => {
                                 </div>
                                 <label v-for="item in group.items" :key="item.id" class="am-role-create__option">
                                     <el-checkbox :value="item.id">
-                                        <span class="am-role-create__option-name">{{ item.name }}</span>
+                                        <span class="am-role-create__option-name">{{ backendLabel(item.name) }}</span>
                                         <span class="am-role-create__option-path">{{ item.path }}</span>
                                     </el-checkbox>
                                     <span class="am-role-create__method" :class="`am-role-create__method--${item.method.toLowerCase()}`">

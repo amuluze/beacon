@@ -13,6 +13,16 @@ const mocks = vi.hoisted(() => ({
 vi.mock('@/api/host', () => ({ queryHostInfo: mocks.queryHostInfo }))
 vi.mock('@/api/container', () => ({ queryDockerInfo: mocks.queryDockerInfo }))
 vi.mock('@/api/system', () => ({ querySystemVersion: mocks.querySystemVersion }))
+vi.mock('vue-i18n', async () => {
+    const { default: zh } = await import('@/languages/modules/zh')
+    const t = (key: string, params?: Record<string, unknown>) => {
+        const value = key.split('.').reduce<any>((acc, part) => acc?.[part], zh)
+        if (typeof value !== 'string')
+            return key
+        return params ? value.replace(/\{(\w+)\}/g, (_, name) => String(params[name] ?? '')) : value
+    }
+    return { useI18n: () => ({ t }) }
+})
 vi.mock('@/hooks/useAgentSelection', () => ({
     useAgentSelection: () => ({
         agentList: ref([{ agent_id: 'agent-1', hostname: 'beacon-server', os: 'linux', arch: 'amd64' }]),

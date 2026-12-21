@@ -36,7 +36,7 @@ async function submit() {
   loading.value = true
   try {
     await updateAlarmThreshold({ ...form, threshold: Number(form.threshold) })
-    success('修改成功')
+    success(t('setting.thresholdUpdated'))
     dialogVisible.value = false
     await props.update?.()
   }
@@ -59,7 +59,7 @@ async function submit() {
                 <div class="am-threshold__row">
                     <span>{{ t('setting.cpuUsage') }}</span>
                     <el-select v-model="form.duration" size="small" class="am-threshold__duration">
-                        <el-option v-for="duration in durationOptions" :key="duration" :value="duration" :label="`${duration} 分钟`" />
+                        <el-option v-for="duration in durationOptions" :key="duration" :value="duration" :label="t('setting.durationMinutes', { count: duration })" />
                     </el-select>
                     <span>{{ t('setting.over') }}</span>
                     <el-input v-model="form.threshold" size="small" class="am-threshold__value">

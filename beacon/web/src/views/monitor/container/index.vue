@@ -18,9 +18,12 @@ import { resolveChartPalette, resolveChartTokenValue, withChartAxisText } from '
 
 // Agent switcher
 const { selectedAgentID: currentAgent, isAgentEmpty, agentParams, ensureSelectedAgent, loadAgents } = useAgentSelection({ immediate: false })
-const { t } = useI18n()
+const { t, locale } = useI18n()
 watch(currentAgent, () => {
   resetSeriesVisibility()
+  void render()
+})
+watch(locale, () => {
   void render()
 })
 
@@ -28,14 +31,14 @@ watch(currentAgent, () => {
 const timeDensity = ref(600)
 const lastUpdated = ref(0)
 const containerFreshness = ref<{ stale: boolean }>({ stale: false })
-const options = [
-  { value: 300, label: '5分钟' },
-  { value: 600, label: '10分钟' },
-  { value: 1800, label: '30分钟' },
-  { value: 3600, label: '1小时' },
-  { value: 43200, label: '12小时' },
-  { value: 86400, label: '24小时' },
-]
+const options = computed(() => [
+  { value: 300, label: t('monitor.densityMinutes', { count: 5 }) },
+  { value: 600, label: t('monitor.densityMinutes', { count: 10 }) },
+  { value: 1800, label: t('monitor.densityMinutes', { count: 30 }) },
+  { value: 3600, label: t('monitor.densityHours', { count: 1 }) },
+  { value: 43200, label: t('monitor.densityHours', { count: 12 }) },
+  { value: 86400, label: t('monitor.densityHours', { count: 24 }) },
+])
 watch(timeDensity, () => {
   void render()
 })
@@ -102,6 +105,8 @@ function clearCharts(): void {
 
 async function render() {
   const renderID = ++latestRenderID
+  set(cpuOption, 'title.text', t('monitor.chart.cpu'))
+  set(memOption, 'title.text', t('monitor.chart.memory'))
   if (!currentAgent.value)
     return
   const endTime = dayjs().unix()
@@ -213,9 +218,9 @@ onUnmounted(() => {
                         <span class="am-chart-card-icon am-chart-card-icon--primary">
                             <IconCpu />
                         </span>
-                        <span class="am-chart-card-title">CPU 使用率</span>
+                        <span class="am-chart-card-title">{{ t('monitor.chart.cpuUsage') }}</span>
                     </div>
-                    <div class="am-chart-card-legend am-chart-card-legend--scrollable" role="group" aria-label="CPU 容器图例">
+                    <div class="am-chart-card-legend am-chart-card-legend--scrollable" role="group" :aria-label="t('monitor.chart.cpuContainerLegend')">
                         <button
                             v-for="(item, i) in containerCpuMetrics"
                             :key="item.name"
@@ -240,9 +245,9 @@ onUnmounted(() => {
                         <span class="am-chart-card-icon am-chart-card-icon--warning">
                             <IconMemoryStick />
                         </span>
-                        <span class="am-chart-card-title">内存使用率</span>
+                        <span class="am-chart-card-title">{{ t('monitor.chart.memUsage') }}</span>
                     </div>
-                    <div class="am-chart-card-legend am-chart-card-legend--scrollable" role="group" aria-label="内存容器图例">
+                    <div class="am-chart-card-legend am-chart-card-legend--scrollable" role="group" :aria-label="t('monitor.chart.memContainerLegend')">
                         <button
                             v-for="(item, i) in containerMemMetrics"
                             :key="item.name"

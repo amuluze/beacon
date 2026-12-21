@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { queryAudit } from '@/api/audit'
+import { useBackendLabel } from '@/composables/useBackendLabel'
 import type { Audit } from '@/interface/audit'
 
 // 审计页展示一条合并时间线：既包含 Agent 系统记录，也包含登录、用户、
@@ -9,6 +10,7 @@ const loading = shallowRef(false)
 const page = shallowRef(1)
 const size = shallowRef(10)
 const total = shallowRef(0)
+const backendLabel = useBackendLabel()
 
 async function loadAudit() {
   loading.value = true
@@ -52,7 +54,11 @@ onMounted(loadAudit)
                 <el-table-column prop="id" label="ID" width="120" />
                 <el-table-column prop="username" :label="$t('audit.username')" width="180" />
                 <el-table-column prop="agent_id" :label="$t('audit.agentID')" width="180" show-overflow-tooltip />
-                <el-table-column prop="operate" :label="$t('audit.operate')" min-width="280" show-overflow-tooltip />
+                <el-table-column prop="operate" :label="$t('audit.operate')" min-width="280" show-overflow-tooltip>
+                    <template #default="scope">
+                        {{ backendLabel(scope.row.operate) }}
+                    </template>
+                </el-table-column>
                 <el-table-column prop="created" :label="$t('audit.operateTime')" width="220" />
             </el-table>
         </div>

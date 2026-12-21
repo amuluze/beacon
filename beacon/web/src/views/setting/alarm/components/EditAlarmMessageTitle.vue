@@ -2,6 +2,7 @@
 import { updateAlarmMessageSetting } from '@/api/alarm'
 import DialogHeader from '@/components/DialogHeader/index.vue'
 import { success } from '@/components/Message/message.ts'
+import { useBackendLabel } from '@/composables/useBackendLabel'
 import type { AlarmMessageSetting } from '@/interface/alarm'
 import type { FormInstance, FormRules } from 'element-plus'
 import { useI18n } from 'vue-i18n'
@@ -29,9 +30,10 @@ const dialogVisible = computed({
 })
 
 const { t } = useI18n()
+const backendLabel = useBackendLabel()
 const formRef = ref<FormInstance>()
 const form = reactive<AlarmMessageSetting>({
-  message_title: props.setting.message_title,
+  message_title: backendLabel(props.setting.message_title),
 })
 const loading = shallowRef(false)
 

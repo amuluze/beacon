@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { useI18n } from 'vue-i18n'
 import IconTriangleAlert from '~icons/lucide/triangle-alert'
 import { formatMonitorAge, formatSampleClock, formatSampleTime } from '@/utils/monitorStale'
 
@@ -25,13 +26,14 @@ const props = defineProps<{
   rows: StaleDetailRow[]
 }>()
 
-const interrupted = computed(() => formatMonitorAge(Math.floor(Date.now() / 1000) - props.lastSampleAt))
+const { t } = useI18n()
+const interrupted = computed(() => formatMonitorAge(Math.floor(Date.now() / 1000) - props.lastSampleAt, t))
 const lastSampleText = computed(() => formatSampleTime(props.lastSampleAt))
 
 function rowAge(lastSampleAt: number): string {
   if (!lastSampleAt)
     return '-'
-  return formatMonitorAge(Math.floor(Date.now() / 1000) - lastSampleAt)
+  return formatMonitorAge(Math.floor(Date.now() / 1000) - lastSampleAt, t)
 }
 </script>
 
@@ -39,19 +41,19 @@ function rowAge(lastSampleAt: number): string {
     <div class="am-stale">
         <div class="am-stale__banner" role="status">
             <IconTriangleAlert class="am-stale__banner-icon" aria-hidden="true" />
-            <span class="am-stale__banner-title">Agent 上报已中断 {{ interrupted }}</span>
+            <span class="am-stale__banner-title">{{ t('monitor.stalePanel.interrupted', { duration: interrupted }) }}</span>
             <span class="am-stale__banner-sep" aria-hidden="true">·</span>
-            <span class="am-stale__banner-time">最后一次采样 {{ lastSampleText }}</span>
-            <span class="am-stale__banner-hint">数据恢复后自动续传，无需手动刷新</span>
+            <span class="am-stale__banner-time">{{ t('monitor.stalePanel.lastSample', { time: lastSampleText }) }}</span>
+            <span class="am-stale__banner-hint">{{ t('monitor.stalePanel.autoResumeHint') }}</span>
         </div>
 
         <div class="am-stale__kpis">
             <section v-for="item in kpis" :key="item.key" class="am-stale__kpi">
                 <div class="am-stale__kpi-head">
                     <span class="am-stale__kpi-label">{{ item.label }}</span>
-                    <span class="am-stale__kpi-badge">数据过期</span>
+                    <span class="am-stale__kpi-badge">{{ t('monitor.stalePanel.expired') }}</span>
                     <span class="am-stale__kpi-spacer" />
-                    <span class="am-stale__kpi-sampled">最后采样 {{ formatSampleClock(item.lastSampleAt) }}</span>
+                    <span class="am-stale__kpi-sampled">{{ t('monitor.stalePanel.lastSampleClock', { time: formatSampleClock(item.lastSampleAt) }) }}</span>
                 </div>
                 <p class="am-stale__kpi-value">
                     {{ item.value }}
@@ -64,21 +66,21 @@ function rowAge(lastSampleAt: number): string {
 
         <section class="am-stale__detail">
             <header class="am-stale__detail-head">
-                <span class="am-stale__detail-title">采样明细</span>
-                <span class="am-stale__detail-summary">共 {{ rows.length }} 项指标 · 全部过期</span>
+                <span class="am-stale__detail-title">{{ t('monitor.stalePanel.detailTitle') }}</span>
+                <span class="am-stale__detail-summary">{{ t('monitor.stalePanel.detailSummary', { count: rows.length }) }}</span>
             </header>
             <div class="am-stale__table">
                 <div class="am-stale__row am-stale__row--header">
-                    <span>指标</span>
-                    <span class="am-stale__cell-value">最后采样值</span>
-                    <span class="am-stale__cell-age">过期时长</span>
-                    <span class="am-stale__cell-status">状态</span>
+                    <span>{{ t('monitor.stalePanel.metric') }}</span>
+                    <span class="am-stale__cell-value">{{ t('monitor.stalePanel.lastValue') }}</span>
+                    <span class="am-stale__cell-age">{{ t('monitor.stalePanel.staleDuration') }}</span>
+                    <span class="am-stale__cell-status">{{ t('monitor.stalePanel.status') }}</span>
                 </div>
                 <div v-for="row in rows" :key="row.key" class="am-stale__row">
                     <span class="am-stale__cell-label">{{ row.label }}</span>
                     <span class="am-stale__cell-value">{{ row.value }}</span>
                     <span class="am-stale__cell-age">{{ rowAge(row.lastSampleAt) }}</span>
-                    <span class="am-stale__cell-status">等待 Agent 续传</span>
+                    <span class="am-stale__cell-status">{{ t('monitor.stalePanel.waitingAgent') }}</span>
                 </div>
             </div>
         </section>

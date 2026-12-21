@@ -4,6 +4,7 @@ import type { FormInstance, FormRules } from 'element-plus'
 import { queryRole, updateUser } from '@/api/account'
 import DialogHeader from '@/components/DialogHeader/index.vue'
 import { useI18n } from 'vue-i18n'
+import { useBackendLabel } from '@/composables/useBackendLabel'
 import IconUser from '~icons/lucide/user'
 
 const props = defineProps<{
@@ -61,14 +62,15 @@ interface RuleForm {
 }
 
 const { t } = useI18n()
+const backendLabel = useBackendLabel()
 
 const rules = reactive<FormRules<RuleForm>>({
   username: [
-    { required: true, message: '请输入用户名', trigger: 'blur' },
+    { required: true, message: t('account.inputUserName'), trigger: 'blur' },
     { pattern: /^[a-z0-9]+$/i, message: t('account.usernameAlphanum'), trigger: 'blur' },
   ],
-  password: [{ required: true, message: '请输入密码', trigger: 'blur' }],
-  role_ids: [{ required: true, message: '请选择角色', trigger: 'blur' }],
+  password: [{ required: true, message: t('account.inputPassword'), trigger: 'blur' }],
+  role_ids: [{ required: true, message: t('account.roleRequired'), trigger: 'blur' }],
 })
 
 onMounted(async () => {
@@ -128,7 +130,7 @@ async function confirmUserUpdate(formEl: FormInstance | undefined) {
                     <el-option
                         v-for="item in roleData"
                         :key="item.id"
-                        :label="item.name"
+                        :label="backendLabel(item.name)"
                         :value="item.id"
                     />
                 </el-select>

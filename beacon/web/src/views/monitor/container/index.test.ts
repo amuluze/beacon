@@ -52,10 +52,20 @@ vi.mock('@/hooks/useAgentSelection', async () => {
 
 vi.mock('@/api/container', () => apiMocks)
 
-vi.mock('vue-i18n', () => ({
-    useI18n: () => ({ t: (key: string) => key }),
-    createI18n: () => ({ global: { t: (key: string) => key } }),
-}))
+vi.mock('vue-i18n', async () => {
+    const { ref } = await import('vue')
+    const { default: zh } = await import('@/languages/modules/zh')
+    const t = (key: string, params?: Record<string, unknown>) => {
+        const value = key.split('.').reduce<any>((acc, part) => acc?.[part], zh)
+        if (typeof value !== 'string')
+            return key
+        return params ? value.replace(/\{(\w+)\}/g, (_, name) => String(params[name] ?? '')) : value
+    }
+    return {
+        useI18n: () => ({ t, locale: ref('zh') }),
+        createI18n: () => ({ global: { t } }),
+    }
+})
 
 const ElSelectStub = defineComponent({
     name: 'ElSelect',

@@ -16,6 +16,7 @@ import type { ResultData } from '@/interface/result.ts'
 import type { AxiosError, AxiosInstance, AxiosRequestConfig, InternalAxiosRequestConfig } from 'axios'
 
 import useStore from '@/store'
+import { localizeBackendLabel } from '@/utils/backendLabels'
 import { csrfHeaderName, getCSRFToken } from '@/utils/csrf'
 import axios from 'axios'
 
@@ -109,7 +110,7 @@ class Request {
     }
 
     /** 强制登出：清用户态与排队请求，整页跳转到登录页（hash 路由） */
-    private forceLogout = (reason: unknown = new Error('登录状态已失效')): void => {
+    private forceLogout = (reason: unknown = new Error(i18n.global.t('common.sessionExpired'))): void => {
         const store = useStore()
         store.user.clearSession()
         store.agent.clear()
@@ -207,29 +208,30 @@ class Request {
             async (error) => {
                 if (!error.response) {
                     // 网络错误/超时：无 HTTP 响应，提示后拒绝，不登出
-                    warning('网络异常，请检查连接后重试')
+                    warning(i18n.global.t('common.networkError'))
                     return Promise.reject(error)
                 }
                 const { data, config, status } = error.response
+                const serverMessage = localizeBackendLabel(data?.err || data?.msg || '', i18n.global.locale.value)
                 if (config.url === '/api/v1/auth/token_update') {
                     // 刷新请求由 updateAccessTokenByRefreshToken 统一处理失败，
                     // 避免响应拦截器重复强退或展示无意义的 token 服务错误。
                     return Promise.reject(error.response)
                 }
                 if (status === 400) {
-                    warning(data.err || data.msg)
+                    warning(serverMessage)
                 }
                 else if (status === 403) {
                     if (data?.msg === 'read-only mode')
                         warning(i18n.global.t('common.readOnlyBlocked'))
                     else
-                        warning('您目前没有权限执行该操作，请联系管理员')
+                        warning(i18n.global.t('common.forbidden'))
                 }
                 else if (status === 500) {
-                    warning(data.err || data.msg || '服务器错误，请稍后再试')
+                    warning(serverMessage || i18n.global.t('common.serverError'))
                 }
                 else if (status === 401 && config.url === '/api/v1/auth/login') {
-                    warning(data?.err || data?.msg || '用户名或密码错误')
+                    warning(serverMessage || i18n.global.t('common.loginFailed'))
                 }
                 else if (status === 401) {
                     const retryConfig = config as RetryableRequestConfig
@@ -248,7 +250,7 @@ class Request {
                 }
                 else {
                     // 未识别状态码：提示而非静默跳转，避免不清 token 卡在首页
-                    warning(data?.err || data?.msg || `请求失败（${status}）`)
+                    warning(serverMessage || i18n.global.t('common.requestFailed', { status }))
                 }
                 return Promise.reject(error.response)
             },

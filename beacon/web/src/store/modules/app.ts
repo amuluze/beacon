@@ -5,11 +5,12 @@
  */
 
 import type { AppState } from '@/interface/store'
+import { getBrowserLanguage } from '@/utils'
 import { defineStore } from 'pinia'
 
 export const useAppStore = defineStore('app', {
     state: (): AppState => ({
-        language: 'zh',
+        language: getBrowserLanguage(),
     }),
     getters: {},
     actions: {

@@ -2,6 +2,8 @@
 import { queryImages, queryNetworks, updateContainer } from '@/api/container'
 import DialogHeader from '@/components/DialogHeader/index.vue'
 import { error, success } from '@/components/Message/message'
+import { useBackendLabel } from '@/composables/useBackendLabel'
+import { extractBackendError } from '@/utils/backendError'
 import type { Container, Image, Network } from '@/interface/container'
 import {
   containerToForm,
@@ -34,6 +36,7 @@ const drawerVisible = computed({
 })
 
 const { t } = useI18n()
+const backendLabel = useBackendLabel()
 const formRef = ref<FormInstance>()
 const form = reactive(containerToForm(props.container))
 const networks = ref<Network[]>([])
@@ -41,26 +44,26 @@ const images = ref<Image[]>([])
 const loading = shallowRef(false)
 
 const rules: FormRules = {
-  containerName: [{ required: true, message: '请输入容器名称', trigger: 'blur' }],
-  imageName: [{ required: true, message: '请输入镜像名称', trigger: 'blur' }],
+  containerName: [{ required: true, message: t('container.containerNameRequired'), trigger: 'blur' }],
+  imageName: [{ required: true, message: t('container.imageNameRequired'), trigger: 'blur' }],
 }
 
 async function submit() {
   const valid = await formRef.value?.validate().catch(() => false)
   if (!valid) {
-    error('请检查表单')
+    error(t('container.formInvalid'))
     return
   }
 
   loading.value = true
   try {
     await updateContainer(serializeContainerUpdate(props.container.id, form))
-    success('容器更新成功')
+    success(t('container.containerUpdateSuccess'))
     drawerVisible.value = false
     await props.update?.()
   }
   catch (cause) {
-    error(cause instanceof Error ? cause.message : String(cause))
+    error(backendLabel(extractBackendError(cause)))
   }
   finally {
     loading.value = false
@@ -102,7 +105,7 @@ onMounted(async () => {
                 </el-select>
             </el-form-item>
             <el-form-item :label="t('container.containerPort')">
-                <el-input v-model="form.ports" type="textarea" :rows="2" placeholder="8080:80（每行一条）" />
+                <el-input v-model="form.ports" type="textarea" :rows="2" :placeholder="t('container.lineByLinePorts')" />
             </el-form-item>
             <el-form-item :label="t('container.restartPolicy')">
                 <el-select v-model="form.restartPolicy">
@@ -110,13 +113,13 @@ onMounted(async () => {
                 </el-select>
             </el-form-item>
             <el-form-item :label="t('container.environment')">
-                <el-input v-model="form.environments" type="textarea" :rows="3" placeholder="KEY=value（每行一条）" />
+                <el-input v-model="form.environments" type="textarea" :rows="3" :placeholder="t('container.lineByLineEnv')" />
             </el-form-item>
             <el-form-item :label="t('container.volume')">
-                <el-input v-model="form.volumes" type="textarea" :rows="3" placeholder="/host:/container（每行一条）" />
+                <el-input v-model="form.volumes" type="textarea" :rows="3" :placeholder="t('container.lineByLineVolume')" />
             </el-form-item>
             <el-form-item :label="t('container.tag')">
-                <el-input v-model="form.labels" type="textarea" :rows="3" placeholder="key=value（每行一条）" />
+                <el-input v-model="form.labels" type="textarea" :rows="3" :placeholder="t('container.lineByLineLabels')" />
             </el-form-item>
         </el-form>
         <template #footer>

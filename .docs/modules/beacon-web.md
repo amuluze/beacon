@@ -19,7 +19,7 @@
 
 - 前端包：`beacon/web/package.json`
 - package name：`beacon-web`
-- 前端源码文件：177（`src` 下 `.vue` + `.ts`，含 49 个测试；非测试 128）
+- 前端源码文件：180（`src` 下 `.vue` + `.ts`，含 49 个测试；非测试 131）
 - scripts：`build`, `dev`, `lint`, `lint:fix`, `preview`, `test`, `test:coverage`, `test:run`, `ts`
 - 前端信号：19 个
 - 推断角色：frontend experience module: Vue/Vite 页面、路由、API client、Pinia 状态管理和用户交互
@@ -98,6 +98,7 @@
 - axios 始终启用 `withCredentials`，不保存或注入 Authorization Token；JWT 由浏览器 HttpOnly Cookie 承载。首次登录前获取可读 CSRF Cookie，所有 POST/PUT/PATCH/DELETE 请求自动附加 `X-CSRF-Token`。WebSocket 使用同源 Cookie，URL 只携带 Agent 与终端尺寸参数。
 - 匿名只读部署（`BEACON_NO_AUTH=true`）把匿名会话视为已浏览会话，允许访问首页与只读页面；路由守卫不把 `/login` 重定向到监控页，顶栏头像菜单提供「登录」入口。登录成功后服务端返回真实用户信息，前端恢复常规权限菜单；主动退出会重新查询匿名只读会话，而不是停留在登录页。
 - Pinia 只持久化非敏感用户展示状态；应用启动会清理旧 `sessionStorage` 用户快照并重新查询服务端会话。强制改密用户被路由守卫限制到独立改密页，成功后旧 Cookie 会话失效并返回登录页。
+- 控制台提供中英文语言包（`languages/modules/{zh,en}.ts`）：首次打开按浏览器语言初始化（`store/modules/app.ts` 默认取 `getBrowserLanguage()`，持久化选择优先）；静态界面文案、监控图表图例/指标行/过期态、设置与账户/角色/接口/审计列表及表单校验均经 `useI18n` 输出；后端返回的中文资源名、内置角色名、默认告警标题、审计操作（含系统告警动态消息）与错误提示在英文模式下经 `utils/backendLabels.ts` / `utils/backendError.ts` 仅在展示层映射为英文，不改写后端存储值。
 - 容器工作区把容器、镜像与网络拆为页内 Tab（`?tab=containers|images|networks` 深链同步，懒加载：只有当前 Tab 在首次激活时发起查询），三个 Tab 分别只有一个实心主操作，行内主操作跟随容器运行状态（运行中只能停止、已停止只能启动）；标题区提供「刷新」入口并用 `refreshToken` 驱动当前 Tab 列表重新拉取；未选中 Agent 时不渲染任何 Tab，而是按容器 / 镜像 / 网络三段各自渲染空态卡片与刷新入口。
 - 受保护容器名单（`beacon`）由 `views/container/container/containerProtection.ts` 维护：批量勾选排除受保护项，操作列整列替换为「受保护」文本（启停、删除与编辑入口不渲染，名称列不额外标记）；判定与服务端 `assertNotProtected` 对齐（先 trim 再转小写），因此 `Beacon` / ` beacon ` 这类变体同样受保护；服务端同样强制——`assertNotProtected` 对受保护容器的 start/stop/restart/update/remove 返回 `ErrProtectedContainer` 拒绝执行（`beacon/service/container/service/container.go`），响应状态为 403 Forbidden，因此保护是服务端约束，界面提示只是其中一层。
 - 容器、镜像和网络页面在没有当前 Agent 时禁用运行时操作；确认型命令包装组件首次以 `visible=true` 挂载时立即打开确认框。每次命令调用使用新 vnode，外挂容器在命令关闭或宿主组件卸载时移除。

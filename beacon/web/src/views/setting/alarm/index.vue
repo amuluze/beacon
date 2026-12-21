@@ -11,6 +11,7 @@ import type { FeishuSetting, FeishuUpdateArgs } from '@/interface/feishu'
 import type { MailTestArgs } from '@/interface/mail.ts'
 import type { WeComSetting, WeComUpdateArgs } from '@/interface/wecom'
 
+import { useBackendLabel } from '@/composables/useBackendLabel'
 import useCommandComponent from '@/hooks/useCommandComponent.ts'
 import EditEmailSetting from '@/views/setting/alarm/components/EditEmailSetting.vue'
 import EditCPUThreshold from '@/views/setting/alarm/components/EditCPUThreshold.vue'
@@ -29,6 +30,7 @@ import IconWebhook from '~icons/lucide/webhook'
 const { t } = useI18n()
 const store = useStore()
 const locale = computed(() => store.app.language)
+const backendLabel = useBackendLabel()
 
 const emailSetting = reactive<EmailSetting>({
   id: 0,
@@ -263,7 +265,7 @@ async function weComTest() {
 }
 
 const alarmMessageSetting = reactive<AlarmMessageSetting>({
-  message_title: 'Beacon 主机告警',
+  message_title: backendLabel('Beacon 主机告警'),
 })
 const editAlarmMessageTitle = useCommandComponent(EditAlarmMessageTitle)
 
@@ -380,7 +382,7 @@ async function mailTest() {
   try {
     await testMail(Params)
     mailTestedAt.value = now()
-    info('邮件发送成功')
+    info(t('setting.mailTestSuccess'))
   }
   catch {
     // 请求拦截器负责展示错误，失败时不显示成功提示。
@@ -510,7 +512,7 @@ const editDiskThreshold = useCommandComponent(EditDiskThreshold)
 
             <div class="settings-threshold">
                 <span class="settings-threshold__label">{{ t('setting.alarmMessageTitle') }}</span>
-                <span class="settings-threshold__value">{{ alarmMessageSetting.message_title }}</span>
+                <span class="settings-threshold__value">{{ backendLabel(alarmMessageSetting.message_title) }}</span>
                 <el-button
                     class="settings-chip"
                     :aria-label="t('setting.editAlarmMessageTitle')"
@@ -667,11 +669,11 @@ const editDiskThreshold = useCommandComponent(EditDiskThreshold)
                         :placeholder="dingTalkSetting.webhook_configured ? t('setting.credentialKeepPlaceholder') : t('setting.dingTalkWebhookPlaceholder')"
                     />
                     <p v-if="dingTalkSetting.webhook_configured" class="settings-field__hint">
-                        {{ t('setting.currentCredential') }}：<code
+                        {{ t('setting.currentCredentialPrefix') }}<code
                             class="settings-field__mask"
                             data-testid="dingtalk-webhook-mask"
                             :title="dingTalkSetting.webhook_masked"
-                        >{{ dingTalkSetting.webhook_masked }}</code>
+                        >{{ backendLabel(dingTalkSetting.webhook_masked) }}</code>
                     </p>
                 </div>
                 <div class="settings-field">
@@ -744,11 +746,11 @@ const editDiskThreshold = useCommandComponent(EditDiskThreshold)
                         :placeholder="feishuSetting.webhook_configured ? t('setting.credentialKeepPlaceholder') : t('setting.feishuWebhookPlaceholder')"
                     />
                     <p v-if="feishuSetting.webhook_configured" class="settings-field__hint">
-                        {{ t('setting.currentCredential') }}：<code
+                        {{ t('setting.currentCredentialPrefix') }}<code
                             class="settings-field__mask"
                             data-testid="feishu-webhook-mask"
                             :title="feishuSetting.webhook_masked"
-                        >{{ feishuSetting.webhook_masked }}</code>
+                        >{{ backendLabel(feishuSetting.webhook_masked) }}</code>
                     </p>
                 </div>
                 <div class="settings-field">
@@ -815,11 +817,11 @@ const editDiskThreshold = useCommandComponent(EditDiskThreshold)
                         :placeholder="weComSetting.webhook_configured ? t('setting.credentialKeepPlaceholder') : t('setting.weComWebhookPlaceholder')"
                     />
                     <p v-if="weComSetting.webhook_configured" class="settings-field__hint">
-                        {{ t('setting.currentCredential') }}：<code
+                        {{ t('setting.currentCredentialPrefix') }}<code
                             class="settings-field__mask"
                             data-testid="wecom-webhook-mask"
                             :title="weComSetting.webhook_masked"
-                        >{{ weComSetting.webhook_masked }}</code>
+                        >{{ backendLabel(weComSetting.webhook_masked) }}</code>
                     </p>
                 </div>
                 <div class="settings-field">

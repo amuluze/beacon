@@ -58,7 +58,7 @@ export const cpuTrendingOption = {
         },
     },
     legend: {
-        data: [{ name: 'CPU 使用率' }],
+        data: [],
         left: 'right',
         top: 0,
         bottom: 'auto',
@@ -84,7 +84,7 @@ export const cpuTrendingOption = {
     ],
     series: [
         {
-            name: 'CPU 使用率',
+            name: '',
             type: 'line',
             smooth: true,
             lineStyle: {
@@ -107,7 +107,7 @@ export const memTrendingOption = {
         },
     },
     legend: {
-        data: ['内存使用率'],
+        data: [],
         left: 'right',
         top: 0,
         bottom: 'auto',
@@ -133,7 +133,7 @@ export const memTrendingOption = {
     ],
     series: [
         {
-            name: '内存使用率',
+            name: '',
             type: 'line',
             smooth: true,
             lineStyle: {
@@ -162,7 +162,7 @@ export const diskTrendingOption = {
         },
     },
     legend: {
-        data: ['读', '写'],
+        data: [],
         left: 'right',
         top: 0,
         bottom: 'auto',
@@ -270,7 +270,7 @@ export const netTrendingOption = {
         },
     },
     legend: {
-        data: ['接收', '发送'],
+        data: [],
         left: 'right',
         top: 0,
         bottom: 'auto',
@@ -321,7 +321,7 @@ export const netConnTrendingOption = {
         formatter(params: any): string {
             let res = ''
             params.forEach((item: any) => {
-                res += `${item.seriesName}: ${seriesMetricValue(item.value).toFixed(0)} 条<br/>`
+                res += `${item.seriesName}: ${seriesMetricValue(item.value).toFixed(0)}<br/>`
             })
             return res
         },
@@ -405,7 +405,7 @@ export const containerCpuOption = {
 
 export const containerMemOption = {
     title: {
-        text: '内存',
+        text: '',
         // §7.2 图内名：左上角 14/600
         left: 0,
         top: 0,

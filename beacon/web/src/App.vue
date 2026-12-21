@@ -22,10 +22,11 @@ const locale = computed(() => {
 // 初始化主题配置
 const { initTheme } = useTheme()
 
+const language = store.app.language || getBrowserLanguage()
+i18n.locale.value = language
+store.app.setLanguage(language)
+
 onMounted(() => {
-  const language = store.app.language ?? getBrowserLanguage()
-  i18n.locale.value = language
-  store.app.setLanguage(language)
   initTheme()
 })
 </script>

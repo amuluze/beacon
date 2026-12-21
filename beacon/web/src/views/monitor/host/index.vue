@@ -27,24 +27,29 @@ import type { MonitorTimeRange } from '@/utils/monitorChart'
 import { formatSampleClock } from '@/utils/monitorStale'
 import { chartLegendTextStyle, resolveChartPalette, resolveChartTokenValue, withChartAxisText } from '@/utils/chartTokens'
 
+const { t, locale } = useI18n()
+
 // Agent switcher
 const { selectedAgentID: currentAgent, isAgentEmpty, agentParams, ensureSelectedAgent, loadAgents } = useAgentSelection({ immediate: false })
 watch(currentAgent, () => {
+  void refreshAll()
+})
+watch(locale, () => {
   void refreshAll()
 })
 
 // Time density
 const timeDensity = ref(600)
 const lastUpdated = ref(0)
-const options = [
-  { value: 120, label: '2分钟' },
-  { value: 300, label: '5分钟' },
-  { value: 600, label: '10分钟' },
-  { value: 1800, label: '30分钟' },
-  { value: 3600, label: '1小时' },
-  { value: 43200, label: '12小时' },
-  { value: 86400, label: '24小时' },
-]
+const options = computed(() => [
+  { value: 120, label: t('monitor.densityMinutes', { count: 2 }) },
+  { value: 300, label: t('monitor.densityMinutes', { count: 5 }) },
+  { value: 600, label: t('monitor.densityMinutes', { count: 10 }) },
+  { value: 1800, label: t('monitor.densityMinutes', { count: 30 }) },
+  { value: 3600, label: t('monitor.densityHours', { count: 1 }) },
+  { value: 43200, label: t('monitor.densityHours', { count: 12 }) },
+  { value: 86400, label: t('monitor.densityHours', { count: 24 }) },
+])
 watch(timeDensity, () => {
   void refreshAll()
 })
@@ -75,17 +80,21 @@ interface NetSeriesName {
 // §7.1 多序列图例按稿成文：磁盘「读 / 写」、网络「接收 / 发送」；多设备时补设备标识
 function diskSeriesNames(devices: string[]): DiskSeriesName[] {
   const multi = devices.length > 1
+  const read = t('monitor.chart.read')
+  const write = t('monitor.chart.write')
   return devices.map(device => ({
-    read: multi ? `${device} 读` : '读',
-    write: multi ? `${device} 写` : '写',
+    read: multi ? `${device} ${read}` : read,
+    write: multi ? `${device} ${write}` : write,
   }))
 }
 
 function netSeriesNames(ethernets: string[]): NetSeriesName[] {
   const multi = ethernets.length > 1
+  const receive = t('monitor.chart.receive')
+  const send = t('monitor.chart.send')
   return ethernets.map(ethernet => ({
-    receive: multi ? `${ethernet} 接收` : '接收',
-    send: multi ? `${ethernet} 发送` : '发送',
+    receive: multi ? `${ethernet} ${receive}` : receive,
+    send: multi ? `${ethernet} ${send}` : send,
   }))
 }
 
@@ -114,10 +123,11 @@ async function renderCPU(param: MonitorTimeRange, refreshID: number) {
   const cpuData = data.data
   // §7.1 CPU 序列色取 chart-1 token
   const color = resolveChartPalette()[0]
-  set(cpuOption, 'legend.data', ['CPU 使用率'])
+  const cpuName = t('monitor.chart.cpuUsage')
+  set(cpuOption, 'legend.data', [cpuName])
   set(cpuOption, 'legend.textStyle', chartLegendTextStyle())
   set(cpuOption, 'series', [{
-    name: 'CPU 使用率',
+    name: cpuName,
     data: cpuData.map((item: any) => toMonitorSeriesPoint(item.timestamp, Number(item.value.toFixed(1)))),
     type: 'line',
     smooth: true,
@@ -149,10 +159,11 @@ async function renderMem(param: MonitorTimeRange, refreshID: number) {
   const memData = data.data
   // §7.1 内存序列色取 accent-warning 语义色
   const color = resolveChartTokenValue('--am-accent-warning')
-  set(memOption, 'legend.data', ['内存使用率'])
+  const memName = t('monitor.chart.memUsage')
+  set(memOption, 'legend.data', [memName])
   set(memOption, 'legend.textStyle', chartLegendTextStyle())
   set(memOption, 'series', [{
-    name: '内存使用率',
+    name: memName,
     data: memData.map((item: any) => toMonitorSeriesPoint(item.timestamp, Number(item.value.toFixed(1)))),
     type: 'line',
     smooth: true,
@@ -322,6 +333,13 @@ async function renderNet(param: MonitorTimeRange, refreshID: number) {
 
 // TCP 连接数：按主机统计，没有网卡维度，指标行给出总数与 ESTABLISHED。
 const netConnOption = reactive<EChartsOption>(withChartAxisText(cloneDeep(netConnTrendingOption)))
+set(netConnOption, 'tooltip.formatter', (params: any) => {
+  const items = Array.isArray(params) ? params : [params]
+  return items.map((item: any) => {
+    const raw = Array.isArray(item.value) ? item.value[1] : item.value
+    return `${item.seriesName}: ${t('monitor.chart.connectionsTooltip', { value: Number(raw ?? 0).toFixed(0) })}`
+  }).join('<br/>')
+})
 const netConnInfo = ref<{ total: number, established: number, timeWait: number } | null>(null)
 const netConnTimestamp = ref(0)
 const netConnFreshness = ref<Freshness>({ collected_at: 0, age_seconds: 0, stale: false, degraded: false })
@@ -351,9 +369,11 @@ async function renderNetConn(param: MonitorTimeRange, refreshID: number) {
   }
   // §7.1 连接总数取 chart-4、ESTABLISHED 取 chart-2：前者是总量，后者是真正活跃的那部分。
   const palette = resolveChartPalette()
+  const totalName = t('monitor.chart.connectionTotal')
+  const establishedName = t('monitor.chart.established')
   const series = [
     {
-      name: '连接总数',
+      name: totalName,
       data: points.map(p => toMonitorSeriesPoint(p.timestamp, p.total)),
       type: 'line',
       smooth: true,
@@ -361,7 +381,7 @@ async function renderNetConn(param: MonitorTimeRange, refreshID: number) {
       ...seriesColorStyle(palette[3]),
     },
     {
-      name: 'ESTABLISHED',
+      name: establishedName,
       data: points.map(p => toMonitorSeriesPoint(p.timestamp, p.established)),
       type: 'line',
       smooth: true,
@@ -369,14 +389,15 @@ async function renderNetConn(param: MonitorTimeRange, refreshID: number) {
       ...seriesColorStyle(palette[1]),
     },
   ]
-  set(netConnOption, 'legend.data', ['连接总数', 'ESTABLISHED'])
+  set(netConnOption, 'legend.data', [totalName, establishedName])
   set(netConnOption, 'legend.textStyle', chartLegendTextStyle())
   set(netConnOption, 'series', series)
 }
 
-const { t } = useI18n()
 // §7.1 图卡指标行：标题下方的 mono 指标值（语义色）；核数是稿面的「· N 核」上下文
-const cpuMetric = computed(() => cpuCores.value > 0 ? `当前 ${cpuPercent.value} · ${cpuCores.value} 核` : `当前 ${cpuPercent.value}`)
+const cpuMetric = computed(() => cpuCores.value > 0
+  ? t('monitor.chart.currentWithCores', { percent: cpuPercent.value, cores: cpuCores.value })
+  : t('monitor.chart.current', { percent: cpuPercent.value }))
 const memMetric = computed(() => `${memInfo.value.used} / ${memInfo.value.total} · ${memInfo.value.percent}`)
 const diskMaxPercent = computed(() => {
   if (!diskLatest.value.length)
@@ -420,16 +441,16 @@ const diskSpaceMetric = computed(() => {
     return '-'
   const bytes = diskSpaceTotalBytes.value
   if (!bytes)
-    return `最高 ${diskMaxPercent.value} · ${diskLatest.value.length} 块磁盘`
+    return t('monitor.chart.peakDisks', { percent: diskMaxPercent.value, count: diskLatest.value.length })
   return `${formatBytesCompact(bytes.used)} / ${formatBytesCompact(bytes.total)} · ${diskMaxPercent.value}`
 })
-const diskMetric = computed(() => `读 ${diskIo.value.read} / 写 ${diskIo.value.write}`)
-const netMetric = computed(() => `接收 ${netInfo.value[0]?.read ?? '-'} · 发送 ${netInfo.value[0]?.write ?? '-'}`)
+const diskMetric = computed(() => t('monitor.chart.readWrite', { read: diskIo.value.read, write: diskIo.value.write }))
+const netMetric = computed(() => t('monitor.chart.receiveSend', { receive: netInfo.value[0]?.read ?? '-', send: netInfo.value[0]?.write ?? '-' }))
 // 连接数卡指标行：总数是水位，ESTABLISHED 才代表真正在通信的连接。
 const netConnMetric = computed(() => {
   if (!netConnInfo.value)
     return '-'
-  return `总数 ${netConnInfo.value.total} · ESTABLISHED ${netConnInfo.value.established}`
+  return t('monitor.chart.connections', { total: netConnInfo.value.total, established: netConnInfo.value.established })
 })
 const netConnStale = computed(() => Boolean(netConnInfo.value) && netConnFreshness.value.stale)
 
@@ -456,10 +477,10 @@ async function renderContainerStale(param: MonitorTimeRange, refreshID: number) 
         memLast.push(point.value)
     })
     const avgCpu = cpuLast.length
-      ? `平均 ${(cpuLast.reduce((sum, value) => sum + value, 0) / cpuLast.length).toFixed(1)}%`
+      ? t('monitor.chart.avgCpu', { value: `${(cpuLast.reduce((sum, value) => sum + value, 0) / cpuLast.length).toFixed(1)}%` })
       : '-'
     const memSum = memLast.length
-      ? `合计 ${convertBytesToReadable(memLast.reduce((sum, value) => sum + value, 0))}`
+      ? t('monitor.chart.totalMemory', { value: convertBytesToReadable(memLast.reduce((sum, value) => sum + value, 0)) })
       : '-'
     containerStale.value = {
       avgCpu,
@@ -485,41 +506,41 @@ const staleLastSampleAt = computed(() => Math.max(
 ))
 
 const staleKpis = computed<StaleKpi[]>(() => {
-  const cores = cpuCores.value > 0 ? `${cpuCores.value} 核 · ` : ''
+  const cores = cpuCores.value > 0 ? t('monitor.chart.coresPrefix', { cores: cpuCores.value }) : ''
   return [
     {
       key: 'cpu',
-      label: 'CPU 使用率',
+      label: t('monitor.chart.cpuUsage'),
       value: cpuPercent.value,
-      note: `${cores}最近一次采样来自 ${formatSampleClock(cpuTimestamp.value)}`,
+      note: `${cores}${t('monitor.chart.sampledAt', { time: formatSampleClock(cpuTimestamp.value) })}`,
       lastSampleAt: cpuTimestamp.value,
     },
     {
       key: 'memory',
-      label: '内存使用率',
+      label: t('monitor.chart.memUsage'),
       value: memInfo.value.percent,
-      note: `${memInfo.value.used} / ${memInfo.value.total} · 采样停在上报中断前`,
+      note: `${memInfo.value.used} / ${memInfo.value.total} · ${t('monitor.chart.sampledBeforeOutage')}`,
       lastSampleAt: memInfo.value.timestamp,
     },
     {
       key: 'disk',
-      label: '磁盘使用率',
+      label: t('monitor.chart.diskUsage'),
       value: diskMaxPercent.value,
-      note: `${diskPeakDevice.value} · 数据过期期间不再判断告警阈值`,
+      note: t('monitor.chart.staleNoThreshold', { device: diskPeakDevice.value }),
       lastSampleAt: diskTimestamp.value || diskFreshness.value.collected_at,
     },
     {
       key: 'network',
-      label: '网络流量',
-      value: `收 ${netInfo.value[0]?.read ?? '-'}`,
-      note: `${netInfo.value[0]?.ethernet ?? '-'} · 收/发采样均停在上报中断前`,
+      label: t('monitor.chart.networkTraffic'),
+      value: t('monitor.chart.rx', { value: netInfo.value[0]?.read ?? '-' }),
+      note: t('monitor.chart.staleNetIO', { iface: netInfo.value[0]?.ethernet ?? '-' }),
       lastSampleAt: netTimestamp.value,
     },
     {
       key: 'net_conn',
-      label: 'TCP 连接数',
-      value: netConnInfo.value ? `${netConnInfo.value.total}` : '未采集',
-      note: netConnInfo.value ? `ESTABLISHED ${netConnInfo.value.established} · TIME_WAIT ${netConnInfo.value.timeWait}` : '旧版 Agent 未上报或采集不可用',
+      label: t('monitor.chart.tcpConnections'),
+      value: netConnInfo.value ? `${netConnInfo.value.total}` : t('monitor.chart.notCollected'),
+      note: netConnInfo.value ? `ESTABLISHED ${netConnInfo.value.established} · TIME_WAIT ${netConnInfo.value.timeWait}` : t('monitor.chart.legacyAgentNote'),
       lastSampleAt: netConnTimestamp.value,
     },
   ]
@@ -527,17 +548,17 @@ const staleKpis = computed<StaleKpi[]>(() => {
 
 const staleRows = computed<StaleDetailRow[]>(() => {
   const rows: StaleDetailRow[] = [
-    { key: 'cpu', label: 'CPU 使用率', value: cpuPercent.value, lastSampleAt: cpuTimestamp.value },
-    { key: 'memory', label: '内存使用率', value: memInfo.value.percent, lastSampleAt: memInfo.value.timestamp },
-    { key: 'disk_io', label: '磁盘 IO', value: `读 ${diskIo.value.read} / 写 ${diskIo.value.write}`, lastSampleAt: diskTimestamp.value || diskFreshness.value.collected_at },
-    { key: 'net', label: '网络流量', value: `收 ${netInfo.value[0]?.read ?? '-'} / 发 ${netInfo.value[0]?.write ?? '-'}`, lastSampleAt: netTimestamp.value },
-    { key: 'net_conn', label: 'TCP 连接数', value: netConnInfo.value ? `${netConnInfo.value.total} 条（ESTABLISHED ${netConnInfo.value.established}）` : '未采集', lastSampleAt: netConnTimestamp.value },
+    { key: 'cpu', label: t('monitor.chart.cpuUsage'), value: cpuPercent.value, lastSampleAt: cpuTimestamp.value },
+    { key: 'memory', label: t('monitor.chart.memUsage'), value: memInfo.value.percent, lastSampleAt: memInfo.value.timestamp },
+    { key: 'disk_io', label: t('monitor.chart.diskIO'), value: t('monitor.chart.readWrite', { read: diskIo.value.read, write: diskIo.value.write }), lastSampleAt: diskTimestamp.value || diskFreshness.value.collected_at },
+    { key: 'net', label: t('monitor.chart.networkTraffic'), value: t('monitor.chart.rxTx', { receive: netInfo.value[0]?.read ?? '-', send: netInfo.value[0]?.write ?? '-' }), lastSampleAt: netTimestamp.value },
+    { key: 'net_conn', label: t('monitor.chart.tcpConnections'), value: netConnInfo.value ? t('monitor.chart.connectionsStale', { total: netConnInfo.value.total, established: netConnInfo.value.established }) : t('monitor.chart.notCollected'), lastSampleAt: netConnTimestamp.value },
   ]
   if (containerStale.value.avgCpu !== '-')
-    rows.push({ key: 'container_cpu', label: '容器 CPU 使用率', value: containerStale.value.avgCpu, lastSampleAt: containerStale.value.lastSampleAt })
+    rows.push({ key: 'container_cpu', label: t('monitor.chart.containerCpuUsage'), value: containerStale.value.avgCpu, lastSampleAt: containerStale.value.lastSampleAt })
   if (containerStale.value.memSum !== '-')
-    rows.push({ key: 'container_mem', label: '容器内存使用率', value: containerStale.value.memSum, lastSampleAt: containerStale.value.lastSampleAt })
-  rows.push({ key: 'disk_usage', label: '磁盘使用率', value: `${diskPeakDevice.value} ${diskMaxPercent.value}`, lastSampleAt: diskTimestamp.value || diskFreshness.value.collected_at })
+    rows.push({ key: 'container_mem', label: t('monitor.chart.containerMemUsage'), value: containerStale.value.memSum, lastSampleAt: containerStale.value.lastSampleAt })
+  rows.push({ key: 'disk_usage', label: t('monitor.chart.diskUsage'), value: `${diskPeakDevice.value} ${diskMaxPercent.value}`, lastSampleAt: diskTimestamp.value || diskFreshness.value.collected_at })
   return rows
 })
 
@@ -619,7 +640,7 @@ onUnmounted(() => {
                             <IconCpu />
                         </span>
                         <div class="am-chart-card-title-group">
-                            <span class="am-chart-card-title">CPU 使用率</span>
+                            <span class="am-chart-card-title">{{ t('monitor.chart.cpuUsage') }}</span>
                             <span class="am-chart-card-percent accent-primary">{{ cpuMetric }}</span>
                         </div>
                         <DataStaleTag :stale="cpuStale" :timestamp="cpuTimestamp" />
@@ -634,7 +655,7 @@ onUnmounted(() => {
                             <IconMemoryStick />
                         </span>
                         <div class="am-chart-card-title-group">
-                            <span class="am-chart-card-title">内存使用率</span>
+                            <span class="am-chart-card-title">{{ t('monitor.chart.memUsage') }}</span>
                             <span class="am-chart-card-percent accent-warning">{{ memMetric }}</span>
                         </div>
                         <DataStaleTag :stale="memInfo.stale" :timestamp="memInfo.timestamp" />
@@ -651,7 +672,7 @@ onUnmounted(() => {
                             <IconHardDrive />
                         </span>
                         <div class="am-chart-card-title-group">
-                            <span class="am-chart-card-title">磁盘 IO</span>
+                            <span class="am-chart-card-title">{{ t('monitor.chart.diskIO') }}</span>
                             <span class="am-chart-card-percent accent-success">{{ diskMetric }}</span>
                         </div>
                         <DataStaleTag :stale="diskStale" :timestamp="diskTimestamp" />
@@ -666,7 +687,7 @@ onUnmounted(() => {
                             <IconNetwork />
                         </span>
                         <div class="am-chart-card-title-group">
-                            <span class="am-chart-card-title">网络流量</span>
+                            <span class="am-chart-card-title">{{ t('monitor.chart.networkTraffic') }}</span>
                             <span class="am-chart-card-percent accent-chart-3">{{ netMetric }}</span>
                         </div>
                         <DataStaleTag :stale="staleActive" :timestamp="netTimestamp" />
@@ -685,7 +706,7 @@ onUnmounted(() => {
                             <IconDatabase />
                         </span>
                         <div class="am-chart-card-title-group">
-                            <span class="am-chart-card-title">磁盘容量</span>
+                            <span class="am-chart-card-title">{{ t('monitor.chart.diskCapacity') }}</span>
                             <span class="am-chart-card-percent accent-warning">{{ diskSpaceMetric }}</span>
                         </div>
                         <DataStaleTag :stale="diskStale" :timestamp="diskTimestamp" />
@@ -700,7 +721,7 @@ onUnmounted(() => {
                             <IconCable />
                         </span>
                         <div class="am-chart-card-title-group">
-                            <span class="am-chart-card-title">网络连接数</span>
+                            <span class="am-chart-card-title">{{ t('monitor.chart.netConnections') }}</span>
                             <span class="am-chart-card-percent accent-chart-3">{{ netConnMetric }}</span>
                         </div>
                         <DataStaleTag :stale="netConnStale" :timestamp="netConnTimestamp" />
