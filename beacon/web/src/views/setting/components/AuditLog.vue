@@ -40,20 +40,22 @@ onMounted(loadAudit)
 </script>
 
 <template>
-    <div class="am-setting-list">
-        <el-table
-            v-loading="loading"
-            :data="rows"
-            :header-cell-style="{ height: '44px', fontSize: '13px', fontWeight: '600', color: 'var(--am-foreground-primary)', background: 'var(--am-surface-secondary)' }"
-            max-height="360px"
-            border
-        >
-            <el-table-column prop="id" label="ID" width="120" />
-            <el-table-column prop="username" :label="$t('audit.username')" width="180" />
-            <el-table-column prop="agent_id" :label="$t('audit.agentID')" width="180" show-overflow-tooltip />
-            <el-table-column prop="operate" :label="$t('audit.operate')" min-width="280" show-overflow-tooltip />
-            <el-table-column prop="created" :label="$t('audit.operateTime')" width="220" />
-        </el-table>
+    <div class="am-setting-list am-audit-list">
+        <div class="am-audit-list__table">
+            <el-table
+                v-loading="loading"
+                :data="rows"
+                :header-cell-style="{ height: '44px', fontSize: '13px', fontWeight: '600', color: 'var(--am-foreground-primary)', background: 'var(--am-surface-secondary)' }"
+                height="100%"
+                border
+            >
+                <el-table-column prop="id" label="ID" width="120" />
+                <el-table-column prop="username" :label="$t('audit.username')" width="180" />
+                <el-table-column prop="agent_id" :label="$t('audit.agentID')" width="180" show-overflow-tooltip />
+                <el-table-column prop="operate" :label="$t('audit.operate')" min-width="280" show-overflow-tooltip />
+                <el-table-column prop="created" :label="$t('audit.operateTime')" width="220" />
+            </el-table>
+        </div>
         <div class="am-setting-list__pagination">
             <el-pagination
                 v-model:current-page="page"
@@ -67,3 +69,21 @@ onMounted(loadAudit)
         </div>
     </div>
 </template>
+
+<style scoped lang="scss">
+// 审计列表撑满工作区剩余高度：表格随视口伸缩、分页贴底，避免列表下方留出大片空白。
+.am-audit-list {
+  flex: 1;
+  min-height: 0;
+}
+
+.am-audit-list__table {
+  flex: 1;
+  min-height: 360px;
+  overflow: hidden;
+}
+
+.am-audit-list__table :deep(.el-table) {
+  height: 100%;
+}
+</style>

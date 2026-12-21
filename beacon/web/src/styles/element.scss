@@ -647,6 +647,7 @@ button {
 }
 
 .am-setting-list__pagination {
+  flex: 0 0 auto;
   display: flex;
   justify-content: flex-end;
   overflow-x: auto;

@@ -197,7 +197,7 @@ function openRoleCreate() {
             </header>
             <ApiManager />
         </section>
-        <section v-else class="workspace__section">
+        <section v-else class="workspace__section workspace__section--fill">
             <header class="workspace__section-header">
                 <span class="workspace__section-bar" />
                 <h2 class="workspace__section-title">
@@ -322,9 +322,10 @@ function openRoleCreate() {
   min-width: 0;
 }
 
-// 接口管理列表撑满工作区剩余高度，区块随工作区伸缩。
+// 列表页撑满工作区剩余高度，区块随工作区伸缩且不因内容超高溢出。
 .workspace__section--fill {
   flex: 1;
+  min-height: 0;
 }
 
 .workspace__section-header {

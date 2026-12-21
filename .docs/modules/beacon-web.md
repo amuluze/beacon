@@ -114,7 +114,7 @@
 - 管理控制台不再注册 Web Terminal 路由、顶层导航或主机监控跳转入口；底层 Terminal 组件及 Server `/ws/terminal` 通道仍保留，但不会由当前页面树挂载。
 - 角色管理列表的权限列默认折叠为「N 个分组 · M 项权限」摘要，支持按角色独立展开 / 收起；无权限角色显示「暂无权限」，展开后继续按资源分组树展示。
 - 接口管理列表操作列按当前状态提供「禁用 / 启用」动作，经 `POST /api/v1/resource/resource_status_update` 提交后仅在成功时刷新列表并提示，失败保留原状态；请求期间其余行动作禁用。接口管理页无分页，表格按工作区剩余高度撑满（最小 360px），避免列表下方留白；新建角色的可授权接口清单只加载启用中的资源。
-- 审计日志列表 `max-height: 360px`（行少时按内容收缩、超出后表体滚动），分页布局与探针管理页一致为 `total, sizes, prev, pager, next`。
+- 审计日志列表撑满工作区剩余高度（表格最小 360px，超出后表体滚动），分页贴在工作区底部，布局为 `total, sizes, prev, pager, next`，与探针管理页一致。
 - 探针管理页在工具栏为管理员提供「自动更新」开关：读取 `GET /api/v1/agent/update_setting`（记录缺失时后端返回 `auto_update=true`），切换即保存 `POST /api/v1/agent/update_setting`，失败回滚并保留成功提示；`deployment_enabled=false` 时开关置灰并提示部署配置已关闭自动调度，非管理员不渲染该开关。
 - 顶栏的 circle-arrow-up 按钮表达的是 Beacon 服务端自身的版本更新（`beacon/web/src/layout/navbar/BeaconVersion.vue`）：启动时读取只读端点 `GET /api/v1/system/version`（后端 `beacon/service/system/api/system.go`，返回 `BuildVersion` 与最近一次更新检查状态），无新版本时按钮置灰不可点，检测到新版本时高亮为「有新版本」，点击弹层只读展示当前版本 / 最新版本与手动升级说明；Beacon 不会自升级，是否升级由管理员在服务器上手动执行升级命令决定。Collia 升级入口原在顶栏，现迁入设置工作区「探针管理」Tab 的行内操作列。
 - Vite 生产构建会先清空 `dist`，避免历史哈希资源被 `go:embed` 写入 Beacon；Docker 镜像在隔离 Node 阶段构建前端，并通过 `.dockerignore` 拒绝本机 `dist` 进入构建上下文。

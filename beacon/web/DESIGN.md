@@ -349,7 +349,7 @@ Tab 变体：激活项 = `accent-primary` 600 文字，右侧 mono 计数；未�
 
 Tab 切换不整页刷新，标题区、eyebrow 与右侧 mono 标签（管理员及 `readOnly` 会话为 `Alerts · Docker · Probes · Users · Roles · APIs · Audit`，普通非管理员为 `Alerts · Docker · Probes · Audit`）保持不变。
 
-一级 Tab 条为分段控件：条体 `surface-secondary` 底、`border-subtle` 描边、`radius-md`、内边距 4；每个 Tab **等宽**（`min-width: 96px`，内边距 7/14，选中态 `surface-card` 底 + `accent-primary` 文字 + `border-primary` 描边），条宽只由 Tab 数量决定（管理员 6 项约 606px、非管理员 3 项约 306px），左对齐，不随标签字数或选中状态抖动。`tab` 与 URL 双向同步，无权访问的 Tab 不渲染，深链带无权 Tab 时回落 `config`。五个列表页共用 `.am-setting-list` 纵向布局：表格直接置于区块内容区，探针 / 用户 / 角色 / 审计四页 `max-height: 360px`（行少时按内容收缩、超出后表体滚动），接口管理页按工作区剩余高度撑满（最小 360px）以消除列表下方空白；弹性列用 `min-width` 撑满宽度，分页紧邻表格下方右对齐；用户管理的新建弹层由工具栏按钮触发。
+一级 Tab 条为分段控件：条体 `surface-secondary` 底、`border-subtle` 描边、`radius-md`、内边距 4；每个 Tab **等宽**（`min-width: 96px`，内边距 7/14，选中态 `surface-card` 底 + `accent-primary` 文字 + `border-primary` 描边），条宽只由 Tab 数量决定（管理员 6 项约 606px、非管理员 3 项约 306px），左对齐，不随标签字数或选中状态抖动。`tab` 与 URL 双向同步，无权访问的 Tab 不渲染，深链带无权 Tab 时回落 `config`。五个列表页共用 `.am-setting-list` 纵向布局：表格直接置于区块内容区，探针 / 用户 / 角色三页 `max-height: 360px`（行少时按内容收缩、超出后表体滚动），接口管理与审计日志按工作区剩余高度撑满（最小 360px）以消除列表下方空白；弹性列用 `min-width` 撑满宽度，分页紧邻表格下方右对齐；用户管理的新建弹层由工具栏按钮触发。
 
 标题区 eyebrow 为 `CONFIGURATION`，副标题「告警通道、Docker 镜像加速、账户权限与审计日志的统一配置入口。」（右侧 mono 标签沿用上一段统一口径，不在此重复）。
 
@@ -372,7 +372,7 @@ Tab 切换不整页刷新，标题区、eyebrow 与右侧 mono 标签（管理�
 
 ### 9.4 五个列表页
 
-五页共用审计日志的列表形态：表头 13/600 `foreground-primary`，表格 `border`（探针 / 用户 / 角色 / 审计 `max-height: 360px`，接口管理撑满剩余高度、最小 360px），主内容列用 `min-width` 吸收剩余宽度，操作列固定宽度贴右；数据列左对齐，创建时间与版本号用 mono。
+五页共用审计日志的列表形态：表头 13/600 `foreground-primary`，表格 `border`（探针 / 用户 / 角色 `max-height: 360px`，接口管理与审计日志撑满剩余高度、最小 360px），主内容列用 `min-width` 吸收剩余宽度，操作列固定宽度贴右；数据列左对齐，创建时间与版本号用 mono。
 
 | 页 | 列 | 备注 |
 |----|----|------|
