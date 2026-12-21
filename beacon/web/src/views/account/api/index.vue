@@ -35,12 +35,12 @@ onMounted(async () => {
 </script>
 
 <template>
-    <div class="am-setting-list">
+    <div class="am-setting-list am-api-list">
         <el-table
             ref="tableRef"
             v-loading="loading"
             :data="tableData"
-            max-height="360px"
+            height="100%"
             :header-cell-style="{ height: '44px', fontSize: '13px', fontWeight: '600', color: 'var(--am-foreground-primary)', background: 'var(--am-surface-secondary)' }"
             border
         >
@@ -85,6 +85,12 @@ onMounted(async () => {
 </template>
 
 <style scoped lang="scss">
+// 接口管理不设分页：表格按内容区剩余高度撑满，避免列表下方留出大片空白。
+.am-api-list {
+  flex: 1;
+  min-height: 360px;
+}
+
 .am-api-path {
   display: inline-block;
   max-width: 100%;

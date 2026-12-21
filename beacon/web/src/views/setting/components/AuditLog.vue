@@ -45,7 +45,7 @@ onMounted(loadAudit)
             v-loading="loading"
             :data="rows"
             :header-cell-style="{ height: '44px', fontSize: '13px', fontWeight: '600', color: 'var(--am-foreground-primary)', background: 'var(--am-surface-secondary)' }"
-            height="360px"
+            max-height="360px"
             border
         >
             <el-table-column prop="id" label="ID" width="120" />
@@ -60,7 +60,7 @@ onMounted(loadAudit)
                 :page-size="size"
                 :page-sizes="[10, 20, 50, 100]"
                 :total="total"
-                layout="total, pager"
+                layout="total, sizes, prev, pager, next"
                 @size-change="handleSizeChange"
                 @current-change="handlePageChange"
             />

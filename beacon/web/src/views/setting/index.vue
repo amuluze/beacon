@@ -185,7 +185,7 @@ function openRoleCreate() {
             </header>
             <RoleManager :create-ticket="roleCreateTicket" />
         </section>
-        <section v-else-if="activeTab === 'apis'" class="workspace__section">
+        <section v-else-if="activeTab === 'apis'" class="workspace__section workspace__section--fill">
             <header class="workspace__section-header">
                 <span class="workspace__section-bar" />
                 <h2 class="workspace__section-title">
@@ -218,6 +218,7 @@ function openRoleCreate() {
   flex-direction: column;
   gap: var(--am-spacing-lg);
   width: 100%;
+  min-height: 100%;
   padding: var(--am-spacing-lg);
 }
 
@@ -321,6 +322,11 @@ function openRoleCreate() {
   min-width: 0;
 }
 
+// 接口管理列表撑满工作区剩余高度，区块随工作区伸缩。
+.workspace__section--fill {
+  flex: 1;
+}
+
 .workspace__section-header {
   display: flex;
   align-items: center;
@@ -365,19 +371,13 @@ function openRoleCreate() {
   min-width: 0;
 }
 
-// 告警设置包含阈值、消息标题、邮箱与群机器人四张卡：宽屏按「通用配置 / 投递渠道」
-// 两列排布，减少整页纵向滚动；窄屏回落到单列。
+// 告警设置包含阈值、消息标题、邮箱与群机器人四张卡：每张卡独占一行，
+// 长配置值与群机器人面板在整行宽度内展开。
 :deep(.settings-grid.settings-grid--alarm) {
   display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
+  grid-template-columns: minmax(0, 1fr);
   align-items: start;
   gap: var(--am-spacing-md);
-}
-
-@media (max-width: 1100px) {
-  :deep(.settings-grid.settings-grid--alarm) {
-    grid-template-columns: minmax(0, 1fr);
-  }
 }
 
 :deep(.settings-card) {
