@@ -169,11 +169,11 @@ const { t } = useI18n()
                 @selection-change="handleSelectionChange"
             >
                 <el-table-column type="selection" :selectable="selectable" width="44" />
-                <el-table-column prop="name" :label="t('image.imageName')" align="center" class-name="am-cell-strong" show-overflow-tooltip fixed sortable />
-                <el-table-column prop="number" :label="t('image.containerNum')" align="center" show-overflow-tooltip width="100" sortable />
-                <el-table-column prop="tag" :label="t('image.imageTag')" align="center" class-name="am-cell-primary" show-overflow-tooltip width="140" />
-                <el-table-column prop="created" :label="t('image.createTime')" align="center" width="200" />
-                <el-table-column prop="size" :label="t('image.imageSize')" align="center" width="120" />
+                <el-table-column prop="name" :label="t('image.imageName')" align="center" min-width="400" class-name="am-cell-strong" show-overflow-tooltip fixed sortable />
+                <el-table-column prop="number" :label="t('image.containerNum')" align="center" show-overflow-tooltip min-width="96" sortable />
+                <el-table-column prop="tag" :label="t('image.imageTag')" align="center" class-name="am-cell-primary" show-overflow-tooltip min-width="110" />
+                <el-table-column prop="created" :label="t('image.createTime')" align="center" min-width="170" />
+                <el-table-column prop="size" :label="t('image.imageSize')" align="center" min-width="110" />
                 <el-table-column :label="t('image.operator')" width="120" fixed="right" align="center">
                     <template #default="scope">
                         <el-button type="danger" size="small" text class="am-danger-chip" :disabled="!selectedAgentID || scope.row.number > 0" @click="deleteImage({ title: 'image.deleteImage', id: scope.row.id, update: search })">

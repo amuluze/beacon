@@ -184,11 +184,11 @@ const { t } = useI18n()
                 @selection-change="handleSelectionChange"
             >
                 <el-table-column type="selection" :selectable="selectable" width="44" />
-                <el-table-column prop="name" :label="t('network.networkName')" class-name="am-cell-strong" align="center" fixed />
-                <el-table-column prop="driver" :label="t('network.columnDriver')" align="center" width="160" />
-                <el-table-column prop="subnet" :label="t('network.subNetwork')" align="center" show-overflow-tooltip width="180" />
-                <el-table-column prop="gateway" :label="t('network.networkGateway')" align="center" show-overflow-tooltip width="180" />
-                <el-table-column prop="created" :label="t('network.createTime')" align="center" width="220" />
+                <el-table-column prop="name" :label="t('network.networkName')" class-name="am-cell-strong" align="center" min-width="280" fixed />
+                <el-table-column prop="driver" :label="t('network.columnDriver')" align="center" width="100" />
+                <el-table-column prop="subnet" :label="t('network.subNetwork')" align="center" show-overflow-tooltip min-width="150" />
+                <el-table-column prop="gateway" :label="t('network.networkGateway')" align="center" show-overflow-tooltip min-width="150" />
+                <el-table-column prop="created" :label="t('network.createTime')" align="center" min-width="160" />
                 <el-table-column :label="t('network.operator')" width="120" fixed="right" align="center">
                     <template #default="scope">
                         <span v-if="isProtectedNetwork(scope.row.name)" class="am-row-note">

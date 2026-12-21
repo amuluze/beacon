@@ -211,13 +211,13 @@ const { t } = useI18n()
                 @selection-change="handleSelectionChange"
             >
                 <el-table-column type="selection" :selectable="selectable" width="44" />
-                <el-table-column prop="name" :label="t('container.containerName')" align="center" class-name="am-cell-strong" sortable show-overflow-tooltip fixed />
-                <el-table-column prop="image" :label="t('container.columnImage')" align="center" width="180" show-overflow-tooltip sortable />
+                <el-table-column prop="name" :label="t('container.containerName')" align="center" min-width="130" class-name="am-cell-strong" sortable show-overflow-tooltip fixed />
+                <el-table-column prop="image" :label="t('container.columnImage')" align="center" min-width="200" show-overflow-tooltip sortable />
                 <el-table-column prop="cpu_percent" :label="t('container.columnCPU')" align="center" width="80" show-overflow-tooltip />
                 <el-table-column prop="memory_usage" :label="t('container.columnMem')" align="center" width="96" show-overflow-tooltip />
                 <el-table-column prop="ip" :label="t('container.containerIP')" align="center" width="120" show-overflow-tooltip />
                 <el-table-column prop="ports" :label="t('container.columnPort')" align="center" width="120" show-overflow-tooltip />
-                <el-table-column prop="state" :label="t('container.state')" align="center" width="96" show-overflow-tooltip>
+                <el-table-column prop="state" :label="t('container.state')" align="center" width="110" show-overflow-tooltip>
                     <template #default="scope">
                         <el-tag v-if="scope.row.state === 'running'" type="success">
                             {{ t('container.enable') }}
@@ -227,8 +227,8 @@ const { t } = useI18n()
                         </el-tag>
                     </template>
                 </el-table-column>
-                <el-table-column prop="uptime" :label="t('container.uptime')" align="center" width="116" show-overflow-tooltip />
-                <el-table-column :label="t('container.operator')" width="180" fixed="right" align="center">
+                <el-table-column prop="uptime" :label="t('container.uptime')" align="center" width="164" show-overflow-tooltip />
+                <el-table-column :label="t('container.operator')" width="164" fixed="right" align="center">
                     <template #default="scope">
                         <span v-if="isProtectedContainerName(scope.row.name)" class="am-row-note">
                             {{ t('container.protected') }}
